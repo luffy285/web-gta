@@ -70,9 +70,12 @@ test('directional lookahead centers the next window ahead of motion',()=>{
  const follower=new SceneRegionFollower({x:0,y:0,radius:100});
  const still=follower.request({x:40,z:0},true,{x:0,z:0})!;expect(still.region.x).toBe(40);
  follower.finish(still.id,true);
- // 30 units/s east with the default two-second lead wants +60 ahead: (-60)+60=0.
+ // The default three-second lead requests terrain 30 units ahead at this speed.
+ const steady=follower.request({x:-60,z:0},true,{x:10,z:0})!;
+ expect(steady.region.x).toBe(-30);follower.finish(steady.id,true);
+ // At 30 units/s the three-second lead is clamped to 0.8 radius: (-60)+80=20.
  const fast=follower.request({x:-60,z:0},true,{x:30,z:0})!;
- expect(fast.region.x).toBe(0);expect(fast.region.y).toBeCloseTo(0,10);
+ expect(fast.region.x).toBe(20);expect(fast.region.y).toBeCloseTo(0,10);
  follower.finish(fast.id,true);
  // A longer lead (the worker's measured latency) reaches further, clamped at 0.8 radius: (-140)+80=-60.
  follower.leadSeconds=4;

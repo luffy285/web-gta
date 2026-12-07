@@ -30,7 +30,7 @@ export class SceneRegionFollower {
   this.region={x:region.x,y:region.y,radius:region.radius,includeCollisionBounds:true,...(region.lodRadius===undefined?{}:{lodRadius:region.lodRadius})};
  }
   /** Seconds of travel the next window is centred ahead of the player: the worker's recent latency plus a margin. */
-  leadSeconds=2;
+  leadSeconds=3;
   /** The next call to `request` skips the prefetch-distance check: the start scene asks for its full window (the LOD
    * ring) before the player has moved. */
   primeNext=false;

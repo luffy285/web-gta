@@ -6,6 +6,8 @@ A single-player browser game. Start the campaign or continue from a saved checkp
 
 The same game is available from the dedicated [game page](https://sir-teo.github.io/web-gta/game.html).
 
+If you open the downloaded `game.html` file directly, it redirects to the hosted game. Browsers block the game scripts and assets when they are opened from a `file://` URL.
+
 The static content includes all 16,297 archive entries and 212 vehicle definitions. The vehicle audit resolves all 212 models, including four corrupt depot sources repaired at load (coordinate sanitize, box-collision fallback). A native Greenwood is drivable near the starting point. Fixed-model car spawns now load nearby from the original world records, with original models, paint, collision and handling. Seventeen native aircraft are flyable, including nine helicopters and the Hydra with switchable VTOL. A bounded civilian population walks native sidewalk links nearby. Ambient traffic drives the original road links under a port of CCarCtrl, braking for obstacles and traffic lights and stopping before unloaded road, with seated native drivers; the popcycle's budgets set ped and car density (36/44 device clamp), and the original script runs the story from its first mission. See [world content](docs/static-world-content.md).
 
 | Action | Keyboard and mouse |

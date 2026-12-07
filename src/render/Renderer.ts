@@ -151,7 +151,9 @@ export class GameRenderer {
     // Pixel ratio is capped at 1: native raster output is low-res upscaled, and
     // 1.5x on retina multiplies fragment work without matching reference detail.
     // A phone's touch settings may ask for more (setPixelRatio).
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // Desktop MSAA smooths polygon edges without increasing the game's render resolution.
+    const coarsePointer=typeof matchMedia!=='undefined'&&matchMedia('(pointer: coarse)').matches;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarsePointer, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(1);
     // three.js reads every new program's link status and info logs back when it compiles it, a synchronous wait on the
     // driver that stalls the frame each time streaming brings a new material variant (it was a sixth of the CPU in a
