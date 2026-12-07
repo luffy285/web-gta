@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { useRapierWasmFile } from './scripts/rapierWasm.mjs';
@@ -28,7 +28,7 @@ const serviceWorker = (): Plugin => {
     for (const item of Object.values(bundle)) if (item.type === 'chunk' && item.isEntry && item.name === 'game') visit(item.fileName);
     // Workers are emitted as assets the chunks reach by new URL(), not by import.
     for (const item of Object.values(bundle)) if (item.type === 'asset' && /\.worker-[\w-]+\.js$/.test(item.fileName)) shell.add(item.fileName);
-    const urls = ['index.html', ...[...shell].filter(file => /\.(js|css|wasm)$/.test(file)).sort(), ...SHELL_PUBLIC];
+    const urls = ['index.html', 'game.html', ...[...shell].filter(file => /\.(js|css|wasm)$/.test(file)).sort(), ...SHELL_PUBLIC];
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorkerSource(urls, undefined, `${assetsDir}/`) });
   },
   };
@@ -55,7 +55,7 @@ const rapierWasmFile = (): Plugin => {
     transformIndexHtml: {
       order: 'post',
       handler(_html, context) {
-        if (!wasmFile || context.path !== '/index.html') return;
+        if (!wasmFile || !['/index.html', '/game.html'].includes(context.path)) return;
         // The loader's fetch() is a same-origin CORS request: the preload matches it, so the one download serves both.
         return [{ tag: 'link', attrs: { rel: 'preload', href: `${base}${wasmFile}`, as: 'fetch', type: 'application/wasm', crossorigin: '' }, injectTo: 'head' }];
       },
@@ -83,15 +83,39 @@ const worldPackedOnly = (): Plugin => {
   };
 };
 
+/** A same-origin inventory for the optional, one-time offline download in the installed game. */
+const offlineDownloadManifest = (): Plugin => {
+  let outDir = '';
+  return {
+    name: 'offline-download-manifest',
+    apply: 'build',
+    configResolved(config) { outDir = join(config.root, config.build.outDir); },
+    closeBundle() {
+      const playDir = join(outDir, 'play'), files: { path: string; bytes: number }[] = [];
+      const visit = (directory: string, relative = '') => {
+        for (const entry of readdirSync(directory, { withFileTypes: true })) {
+          const path = relative ? `${relative}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) visit(join(directory, entry.name), path);
+          else if (entry.isFile() && path !== 'offline-manifest.json')
+            files.push({ path: `play/${path}`, bytes: statSync(join(directory, entry.name)).size });
+        }
+      };
+      visit(playDir);
+      files.sort((a, b) => a.path.localeCompare(b.path));
+      writeFileSync(join(playDir, 'offline-manifest.json'), JSON.stringify({ version: 1, files }));
+    },
+  };
+};
+
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
-  plugins: [rapierWasmFile(), serviceWorker(), worldPackedOnly()],
+  plugins: [rapierWasmFile(), serviceWorker(), worldPackedOnly(), offlineDownloadManifest()],
   // Playwright sets this only in its server process; avoid sharing optimizer state with the editor.
   cacheDir: process.env.PLAYWRIGHT_TEST ? 'node_modules/.vite-browser-tests' : 'node_modules/.vite',
   build: {
     target: 'es2022',
     rollupOptions: {
-      input: { game: 'index.html', assets: 'assets.html', models: 'models.html' },
+      input: { game: 'index.html', standaloneGame: 'game.html', assets: 'assets.html', models: 'models.html' },
       output: {
         codeSplitting: {
           includeDependenciesRecursively: false,

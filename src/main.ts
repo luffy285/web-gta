@@ -448,7 +448,7 @@ const hud = new Hud(app); hud.setMenu(true);
 // Android's browser offers to install the game; on a touch screen the menu takes the offer (TouchControls.offerInstall).
 if(wantsTouchControls())offerInstall(hud.button('install'));
 // What the game keeps on the device, and a way to clear it, under the Controls page's settings (ui/storagePanel.ts).
-{const storage=storagePanel(navigator.storage,typeof caches==='undefined'?undefined:caches);hud.element.querySelector('.controls-panel')!.append(storage.element);hud.button('controls').addEventListener('click',()=>void storage.refresh());}
+{const storage=storagePanel(navigator.storage,typeof caches==='undefined'?undefined:caches,import.meta.env.BASE_URL);hud.element.querySelector('.controls-panel')!.append(storage.element);hud.button('controls').addEventListener('click',()=>void storage.refresh());}
 // The installed game opens from the phone's storage, and offline (core/serviceWorker.ts).
 registerShell(navigator, window, import.meta.env.PROD, import.meta.env.BASE_URL);
 let cleanup = () => {};
@@ -3185,7 +3185,7 @@ async function boot() {
     const resume=hud.button('play');
     if(navigation?.open)navigation.toggle(false);
     // The Escape that just let a locked pointer go (and paused) is not also a request to resume.
-    else if(paused&&started&&!resume.hidden&&!resume.disabled&&performance.now()-lockLostAt>300)play();
+    else if(paused&&started&&!resume.hidden&&!resume.disabled&&performance.now()-lockLostAt>300)play(!touch);
     else pause();
   });
   // A game controller, as the iOS and Android port takes one: it holds the keys (src/input/GamepadInput), the touch
@@ -3433,7 +3433,7 @@ async function boot() {
   }
   /** How long the opening's black hold goes before it says it is loading. */
   const OPENING_LOADING_MS=1500;
-  function play() {
+  function play(captureMouse = false) {
     terrainHold(false);
     if (!started) {
       started = true;
@@ -3444,12 +3444,13 @@ async function boot() {
       if (!progression.savedLocation && STARTING_LOADOUT) { grantStartingLoadout(weapons.inventory, sim.player, mission?.runtime.game.playerInfo.maxArmour ?? 100); progression.save(); }
     }
     paused = false; sound.setPlaying(true); last = performance.now(); clock.reset(); input.clear(); hud.setMenu(false); hud.menuMessage(''); canvas.focus();
+    if (captureMouse && !touch) canvas.requestPointerLock()?.catch(() => hud.message('Pointer lock unavailable. Drag to look.'));
     // A tap on the menu's button is the gesture a phone needs to go fullscreen.
     if (touch) { void goFullscreen(); void screenAwake?.hold(true); screenIdled=false; armBackButton(); if(!storageAsked){storageAsked=true;void keepStorage(navigator.storage,installedAtLaunch);} }
     // Terrain loading that gave up after failures in a row tries again from where the player stands.
     follower?.retry();
   }
-  hud.button('play').disabled = false; hud.button('play').textContent = 'Begin game'; hud.button('play').onclick = play;
+  hud.button('play').disabled = false; hud.button('play').textContent = 'Begin game'; hud.button('play').onclick = () => play(!touch);
   // A phone switching apps hides the page, and may kill it later without the pagehide that saves: the progress is
   // saved as it goes.
   const onVisibility = () => { if (document.hidden) { pause(); saveProgress(); } };
@@ -8087,7 +8088,7 @@ async function boot() {
         if(!alive)return;
         hud.menuMessage(navigator.onLine===false?`No connection: ${included.name} downloads once the connection is back.`:`${error instanceof Error?error.message:'The included world could not be loaded.'} Check the connection, then retry.`);
         const retry=hud.button('play');retry.hidden=false;retry.disabled=false;retry.textContent='Retry download';
-        const again=()=>{window.removeEventListener('online',again);if(!alive||retry.onclick!==again)return;retry.onclick=play;retry.hidden=true;hud.menuMessage(`Downloading ${included.name}…`);loadStartScene(readStartPack(false));};
+        const again=()=>{window.removeEventListener('online',again);if(!alive||retry.onclick!==again)return;retry.onclick=()=>play();retry.hidden=true;hud.menuMessage(`Downloading ${included.name}…`);loadStartScene(readStartPack(false));};
         retry.onclick=again;window.addEventListener('online',again);
       });
       loadStartScene(startScene!.pack);

@@ -1,4 +1,24 @@
 import {test,expect} from '@playwright/test';
+test('standalone game page boots the same playable menu',async({page})=>{
+ test.setTimeout(90000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('/game.html');
+ await expect(page.getByRole('button',{name:'Explore San Andreas',exact:true})).toBeEnabled({timeout:60000});
+ expect(errors).toEqual([]);
+});
+
+test('starting the game requests pointer lock from the play click',async({page})=>{
+ await page.addInitScript(()=>{
+  (window as Window&{pointerLockRequested?:boolean}).pointerLockRequested=false;
+  HTMLCanvasElement.prototype.requestPointerLock=function(){
+   (window as Window&{pointerLockRequested?:boolean}).pointerLockRequested=true;
+   return Promise.resolve();
+  };
+ });
+ await page.goto('/game.html');
+ await page.getByRole('button',{name:'Explore San Andreas',exact:true}).click({timeout:60000});
+ expect(await page.evaluate(()=>(window as Window&{pointerLockRequested?:boolean}).pointerLockRequested)).toBe(true);
+});
+
 test('included native region loads and supports grounded walking without local imports',async({page})=>{
  test.setTimeout(90000);
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
