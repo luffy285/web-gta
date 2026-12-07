@@ -20,6 +20,7 @@ test('typed cheat codes apply their effects',async({page})=>{
  await page.keyboard.type('AEZAKMI',{delay:30});await page.keyboard.type('OSRBLHH',{delay:30});
  await expect.poll(async()=>(await state()).cheats.times).toBe(3);
  expect((await state()).cheats.active).toContain('neverWanted');expect((await state()).wanted.level).toBe(0);
+ await page.evaluate(()=>{const g=(window as any).__game;g.placePlayer(2495,g.groundAt(2495,1668,30),1668);});
  await page.keyboard.type('AIWPRTON',{delay:30});
  await expect.poll(async()=>(await state()).fleet?.cars.some((c:any)=>c.modelId===432),{timeout:20000}).toBe(true);
  const s=await state(),rhino=s.fleet.cars.find((c:any)=>c.modelId===432),p=s.player.position;
@@ -37,6 +38,29 @@ test('typed cheat codes apply their effects',async({page})=>{
  let peak=ground;for(let i=0;i<20;i++){await page.waitForTimeout(100);peak=Math.max(peak,(await state()).player.position.y);}
  expect(peak-ground).toBeGreaterThan(20);
  await page.screenshot({path:'artifacts/native-cheats.png'});
+ expect(errors).toEqual([]);
+});
+
+test('a Vortex spawned by the Grove Street fence survives the initial contact',async({page})=>{
+ test.setTimeout(90000);
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.goto('/');await page.getByRole('button',{name:'Explore San Andreas',exact:true}).click({timeout:60000});await endStoryMission(page);
+ await expect.poll(()=>page.evaluate(()=>(window as any).__game.state().player.grounded)).toBe(true);
+ await page.evaluate(()=>{
+  const game=(window as any).__game;
+  // Face the fence on the east side of the Grove Street spawn.
+  game.turnPlayer(1.43117);
+  game.spawnVehicle(539);
+ });
+ const state=()=>page.evaluate(()=>{
+  const game=(window as any).__game;
+  return game.state().fleet?.cars.find((car:any)=>car.modelId===539);
+ });
+ await expect.poll(async()=>(await state())?.position,{timeout:30000}).toBeDefined();
+ const started=await page.evaluate(()=>(window as any).__game.gameTimeMs() as number);
+ await page.waitForFunction(start=>(window as any).__game.gameTimeMs()>=start+1500,started);
+ expect(await state()).toMatchObject({wrecked:false});
+ expect((await state()).health).toBeGreaterThan(900);
  expect(errors).toEqual([]);
 });
 

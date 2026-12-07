@@ -1,5 +1,7 @@
 import {requireAsset} from '../assets/binary';
+import type {NativeAnimation} from '../assets/ifp';
 import {randomIntInRange} from '../engine/nativeRandomRange';
+import {MELEE_COMBO_FLAGS,meleeAttackFalls} from '../simulation/nativeMelee';
 
 /* CEventDamage::ComputeDeathAnim and ComputeDamageAnim, pinned gta-reversed
  * 0076f9017b4aeef7433957ac2bd8b6988e9df166, Events/EventDamage.cpp, with
@@ -35,7 +37,9 @@ export const ANIM_ID={noAnimation:-1,koShotFront0:15,koShotFront2:17,koShotFace:
  /** ComputeDamageAnim's marker for a victim whose task refused to abort. */
  doorLHingeO:-2,
  /** ANIM_ID_FIGHT_HIT_1: added to the source's current move in its combo group. */
- fightHit1:-3} as const;
+ fightHit1:-3,
+ /** Group-specific pistol-whip hit, with its clip supplied by the attack. */
+ pistolWhipHit:-4} as const;
 
 /** aStdAnimations entries for the ids the damage choice can produce, lowercased like the ped.ifp catalog. */
 const STD_NAMES:Readonly<Record<number,string>>={
@@ -64,9 +68,18 @@ export function nativeLocalDirection(rotation:number,dx:number,dy:number):LocalD
 export function browserLocalDirection(heading:number,dx:number,dz:number){return nativeLocalDirection(heading+Math.PI,dx,-dz);}
 
 /** The source ped's melee state (CTaskSimpleFight). */
+export interface MeleeFight {combo:string;move:number;group?:string;hits?:readonly NativeAnimation[]}
 export interface DamageSourceFight {comboSet:number;currentMove:number;comboActive:boolean;hitComboActive:boolean;
  /** The combo group's clip for FIGHT_HIT_1 + move, e.g. hita_1..3 for the default set. */
  hitClip:(move:number)=>string;group:string}
+
+export function damageSourceFight(fight:MeleeFight|undefined):DamageSourceFight|undefined{
+ if(!fight)return undefined;
+ // IsComboSet tests FALL_* for the current move; IsHitComboSet tests NOFALL_1..3 (iOS 0x10028bdc8–0x10028bf28).
+ const {combo,move}=fight,flags=MELEE_COMBO_FLAGS[combo]??0;
+ return {comboSet:4,currentMove:move,comboActive:meleeAttackFalls(combo,move),hitComboActive:move>=0&&move<=FIGHT_ATTACK_HIT_3&&!!(flags&(0x1000<<move)),
+  hitClip:move=>fight.hits?.[move]?.name.toLowerCase()??`hita_${move+1}`,group:fight.group??'melee_1'};
+}
 export interface DamageAnimInput {
  weapon:number;pedPiece:number;direction:LocalDirection;
  /** Victim health after this damage has been applied. */
@@ -104,6 +117,10 @@ export interface DamageAnimResult {
  /** The player's next hit-animation time when this hit set it. */
  hitAnimDelayUntil?:number;
 }
+/** The four directional gunshot overlays play without a CTaskSimpleBeHit. */
+export function isPartialShotHit(id:number){return id>=ANIM_ID.shotPartial&&id<ANIM_ID.hitFront;}
+/** CTaskSimpleBeHit::StartAnim (0x620910) blends in at 8 per second. */
+export const BE_HIT_BLEND_RATE=8;
 const result=(id:number,group:string,blend:number,speed:number,fallDown:boolean,force:number):DamageAnimResult=>
  ({id,clip:id>=0?STD_NAMES[id]:undefined,group,blend,speed,fallDown,force});
 
@@ -205,7 +222,7 @@ export function computeDamageAnim(input:DamageAnimInput):DamageAnimResult{
     return finishDamage(out,input,noComboHit,force,hitAnimDelayUntil);
    }
    if(pistolWhip){
-    const out:DamageAnimResult={id:ANIM_ID.fightHit1+1,clip:pistolWhip.clip,group:pistolWhip.group,blend:16,speed,fallDown,force:0};
+    const out:DamageAnimResult={id:ANIM_ID.pistolWhipHit,clip:pistolWhip.clip,group:pistolWhip.group,blend:16,speed,fallDown,force:0};
     return finishDamage(out,input,noComboHit,force,hitAnimDelayUntil);
    }
   }

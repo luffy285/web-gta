@@ -5,6 +5,28 @@ import {PlayerScriptTasks,type PlayerTaskBody} from '../src/simulation/playerScr
 const world={animation:async()=>undefined,placeOnGround:()=>{}};
 const body=(x=0,z=0,heading=0,speed=0):PlayerTaskBody=>({position:{x,y:0,z},heading,speed,onFoot:true});
 
+test('a player fall waits through recovery, advances its sequence, and can be cleared',()=>{
+ let falling=false,cancelled=0;
+ const starts:{clip:string;lie:number}[]=[];
+ const tasks=new PlayerScriptTasks({...world,fallAndGetUp:(clip,lie)=>{
+  falling=true;starts.push({clip,lie});
+  return {active:()=>falling,abort:()=>{if(falling){falling=false;cancelled++;}}};
+ }}),b=body();
+ const fall={kind:'fallAndGetUp',clip:'ko_skid_front',lieMs:450} as const;
+ expect(PlayerScriptTasks.runs(fall)).toBe(true);
+ tasks.giveSequence([fall,{kind:'standStill',seconds:1}],false,b);
+ expect(starts).toEqual([{clip:'ko_skid_front',lie:.45}]);
+ expect(tasks.step(.2,b)).toEqual({kind:'hold'});
+ expect(tasks.progress).toBe(0);
+ falling=false;
+ tasks.step(.1,b);
+ expect(tasks.progress).toBe(1);
+ expect(cancelled).toBe(0);
+ tasks.give(fall,b);tasks.clear(b);
+ expect(tasks.active).toBe(false);
+ expect(cancelled).toBe(1);
+});
+
 test('a jetpack task keeps the pad free, waits for the pack to end, and then advances its sequence',()=>{
  let pack=false,started=0,ended=0;const tasks=new PlayerScriptTasks({...world,startJetpack:()=>{pack=true;started++;return true;},jetpackRunning:()=>pack,endJetpack:()=>{pack=false;ended++;}}),b=body();
  expect(PlayerScriptTasks.runs({kind:'jetpack'})).toBe(true);tasks.giveSequence([{kind:'jetpack'},{kind:'standStill',seconds:1}],false,b);expect(started).toBe(1);expect(tasks.active).toBe(true);expect(tasks.progress).toBe(0);
@@ -30,6 +52,26 @@ test('the player walks straight at the point until inside the radius, and the ta
  expect(tasks.active).toBe(false);
 });
 
+test('a scripted walk waits for the player to leave the vehicle before moving',()=>{
+ let state:'seated'|'entering'|'none'='seated',ready=false,attempts=0;
+ const tasks=new PlayerScriptTasks({...world,carState:()=>state,leaveCar:()=>{
+  attempts++;
+  if(!ready)return 'wait';
+  state='entering';return 'started';
+ }});
+ const riding={...body(),onFoot:false};
+ tasks.give({kind:'goToPoint',x:3,y:-4,z:-100,moveState:4,radius:.5,moveStateRadius:2,seconds:Infinity},riding);
+ expect(tasks.step(1/30,riding)).toEqual({kind:'hold'});
+ ready=true;
+ expect(tasks.step(1/30,riding)).toEqual({kind:'hold'});
+ expect(tasks.step(1/30,riding)).toEqual({kind:'hold'});
+ expect(attempts).toBe(2);
+ state='none';
+ expect(tasks.step(1/30,body())).toEqual({kind:'move',yaw:Math.atan2(3,4),walk:true,sprint:false});
+ expect(tasks.step(1/30,body(3,3.7))).toEqual({kind:'hold'});
+ expect(tasks.active).toBe(false);
+});
+
 test('a sprinting go-to runs inside ten units and walks inside the move-state radius',()=>{
  const tasks=new PlayerScriptTasks(world);
  tasks.give({kind:'goToPoint',x:0,y:-20,z:-100,moveState:7,radius:.5,moveStateRadius:2,seconds:Infinity},body());
@@ -38,12 +80,13 @@ test('a sprinting go-to runs inside ten units and walks inside the move-state ra
  expect(tasks.step(1/30,body(0,19))).toMatchObject({walk:true,sprint:false});
 });
 
-test('the timed go-to puts the player on the point when its time runs out',()=>{
+test.each(['none','seated'] as const)('the timed go-to puts the player on the point at its deadline with car state %s',carState=>{
  const placed:unknown[]=[];
- const tasks=new PlayerScriptTasks({...world,placeOnGround:(x,z,y)=>{placed.push([x,z,y]);}});
- tasks.give({kind:'goToPoint',x:0,y:-50,z:12,moveState:4,radius:.5,moveStateRadius:2,seconds:.1},body());
- tasks.step(.05,body());expect(placed).toEqual([]);
- tasks.step(.06,body());expect(placed).toEqual([[0,50,12]]);
+ const tasks=new PlayerScriptTasks({...world,carState:()=>carState,leaveCar:()=>'wait',placeOnGround:(x,z,y)=>{placed.push([x,z,y]);}});
+ const player={...body(),onFoot:carState==='none'};
+ tasks.give({kind:'goToPoint',x:0,y:-50,z:12,moveState:4,radius:.5,moveStateRadius:2,seconds:.1},player);
+ tasks.step(.05,player);expect(placed).toEqual([]);
+ tasks.step(.06,player);expect(placed).toEqual([[0,50,12]]);
 });
 
 test('a heading is turned to at the player’s rate, and a sequence runs its tasks in order',()=>{
@@ -57,6 +100,19 @@ test('a heading is turned to at the player’s rate, and a sequence runs its tas
  expect(tasks.active).toBe(false);
 });
 
+test('a scripted slide moves and turns together before advancing its sequence',()=>{
+ const tasks=new PlayerScriptTasks(world),start=body();
+ const slide={kind:'slideToCoord',x:.3,y:-.2,z:1,degrees:90,speed:.5} as const;
+ expect(PlayerScriptTasks.runs(slide)).toBe(true);
+ tasks.giveSequence([slide,{kind:'standStill',seconds:1}],false,start);
+ const step=tasks.step(1/30,start);
+ expect(step).toMatchObject({kind:'slide',shift:{x:.15,z:.1}});
+ expect(step?.kind==='slide'?step.facing:0).toBeLessThan(0);
+ expect(tasks.progress).toBe(0);
+ tasks.step(1/30,body(.3,.2,1.5*Math.PI));
+ expect(tasks.progress).toBe(1);
+});
+
 test('a clip plays once and the task ends with it; clearing drops it',async()=>{
  // The clip's own clock, 0.1 long, which the character advances as it draws; a script can stop it.
  const played:unknown[]=[];let reaction:string|undefined,time=0,speed=1;
@@ -65,11 +121,13 @@ test('a clip plays once and the task ends with it; clearing drops it',async()=>{
  const tasks=new PlayerScriptTasks(world),b={...body(),view};
  const step=(dt:number)=>{time+=dt*speed;tasks.step(dt,b);};
  tasks.give({kind:'playAnim',file:'PED',name:'IDLE_chat',loop:false,keepLastFrame:false,seconds:Infinity},b);
- tasks.step(1/30,b);expect(played).toEqual([['idle_chat',undefined,false,0,false]]);
+ tasks.step(1/30,b);expect(played).toEqual([['idle_chat',Infinity,false,0,false]]);
  step(.05);expect(tasks.active).toBe(true);
  // Stopped by SET_CHAR_ANIM_SPEED, the clip holds the task past its length.
  speed=0;step(.2);expect(tasks.active).toBe(true);
- speed=1;step(.06);expect(tasks.active).toBe(false);expect(reaction).toBeUndefined();
+ speed=1;step(.06);expect(tasks.active).toBe(false);
+ step(.05);expect(view.reactionProgress).toBe(1);expect(reaction).toBe('idle_chat');
+ tasks.releaseFinishedAnimation(view);expect(reaction).toBeUndefined();
  tasks.give({kind:'playAnim',file:'PED',name:'IDLE_chat',loop:true,keepLastFrame:false,seconds:Infinity},b);
  tasks.step(1/30,b);expect(reaction).toBe('idle_chat');
  tasks.clear(b);expect(reaction).toBeUndefined();expect(tasks.active).toBe(false);
@@ -77,6 +135,14 @@ test('a clip plays once and the task ends with it; clearing drops it',async()=>{
  tasks.give({kind:'playAnim',file:'PED',name:'IDLE_chat',loop:true,keepLastFrame:false,seconds:Infinity},b);
  tasks.step(1/30,b);expect(reaction).toBe('idle_chat');
  tasks.give({kind:'standStill',seconds:1},b);expect(reaction).toBeUndefined();expect(tasks.active).toBe(true);
+ // A script can clear a sequence after the old clip ends while its replacement is still waiting to play.
+ tasks.giveSequence([
+  {kind:'playAnim',file:'PED',name:'IDLE_chat',loop:false,keepLastFrame:false,seconds:Infinity},
+  {kind:'playAnim',file:'PED',name:'IDLE_tired',loop:false,keepLastFrame:false,seconds:Infinity},
+ ],false,b);
+ tasks.step(1/30,b);
+ step(.11);expect(reaction).toBe('idle_chat');expect(tasks.animation).toBe('idle_tired');
+ tasks.clear(b);expect(reaction).toBeUndefined();expect(tasks.active).toBe(false);
 });
 
 test('the look-at trigger starts the head look and is over at once, letting a sequence go on',()=>{
@@ -263,9 +329,17 @@ test('TASK_ENTER_CAR_AS_PASSENGER on the player walks him to the seat\'s door an
  expect(tasks.step(.1,body(5.8,0))).toEqual({kind:'hold'});expect(warps).toEqual([0]);
  // Seated: the task is over.
  expect(tasks.step(.1,body(5.8,0))).toBeUndefined();expect(tasks.active).toBe(false);
- // Timed out first, he is set in where he is.
- seated=false;tasks.give({kind:'enterCar',vehicle:3,seat:0,seconds:.5},body());
- tasks.step(.6,body());expect(warps).toEqual([0,0]);
+ // The timed task can set him in from another floor if it expires before the approach ends.
+ const below={...body(5.8,0),position:{x:5.8,y:-5,z:0}};
+ seated=false;tasks.give({kind:'enterCar',vehicle:3,seat:0,seconds:.5},below);
+ expect(tasks.step(.1,below)).toEqual({kind:'move',yaw:Math.PI/2,walk:true,sprint:false});
+ expect(warps).toEqual([0]);
+ tasks.step(.5,below);expect(warps).toEqual([0,0]);
+ // The normal seek ends after 30 seconds if CJ is still trying to reach the door.
+ seated=false;tasks.give({kind:'enterCar',vehicle:3,seat:0,seconds:Number.POSITIVE_INFINITY},body());
+ expect(tasks.step(29,body())?.kind).toBe('move');
+ expect(tasks.step(1,body())?.kind).toBe('hold');
+ expect(tasks.active).toBe(false);expect(warps).toEqual([0,0]);
 });
 
 test('player partner-chat math uses the ped origin above his feet and clearing drops the reciprocal state',()=>{

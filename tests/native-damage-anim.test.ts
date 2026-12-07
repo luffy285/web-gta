@@ -1,7 +1,7 @@
 import {expect,test} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {readIfp} from '../src/assets/ifp';
-import {ANIM_ID,NATIVE_DAMAGE_CLIPS,PED_PIECE,PEDMOVE,WEAPON,browserLocalDirection,computeDamageAnim,computeDamageEventAnim,computeDeathAnim,nativeLocalDirection,type DamageAnimInput} from '../src/combat/nativeDamageAnim';
+import {ANIM_ID,NATIVE_DAMAGE_CLIPS,PED_PIECE,PEDMOVE,WEAPON,browserLocalDirection,computeDamageAnim,computeDamageEventAnim,computeDeathAnim,damageSourceFight,nativeLocalDirection,type DamageAnimInput} from '../src/combat/nativeDamageAnim';
 
 const npc={player:false,inVehicle:false,moveState:PEDMOVE.still};
 const base=(over:Partial<DamageAnimInput>):DamageAnimInput=>({weapon:WEAPON.pistol,pedPiece:PED_PIECE.generic,direction:0,health:50,damageArmour:0,damageHealth:25,victim:npc,source:{ped:true,player:true},...over});
@@ -105,6 +105,27 @@ test('melee reactions depend on direction and damage, and weak victims are floor
  expect(hit({pedPiece:PED_PIECE.torso,health:40,direction:0})).toMatchObject({clip:'hit_front',fallDown:false});
 });
 
+test.each([
+ {combo:'UNARMED',weapon:WEAPON.unarmed,falls:false},
+ {combo:'GOLFCLUB',weapon:WEAPON.golfClub,falls:false},
+ {combo:'UNARMED_2',weapon:WEAPON.unarmed,falls:true},
+ {combo:'BBALLBAT',weapon:WEAPON.nightstick,falls:true},
+])('$combo uses FALL_3 for a frontal finisher and the ordinary hit from the side',({combo,weapon,falls})=>{
+ const fight=damageSourceFight({combo,move:2}),input=base({weapon,pedPiece:PED_PIECE.torso,damageHealth:10,source:{ped:true,fight}});
+ for(const victim of [npc,{...npc,player:true}]){
+  expect(computeDamageAnim({...input,victim})).toMatchObject({id:ANIM_ID.fightHit1,fallDown:falls});
+  expect(computeDamageAnim({...input,victim,direction:1})).toMatchObject({clip:'hit_l',fallDown:false});
+  expect(computeDamageAnim({...input,victim,direction:2})).toMatchObject({clip:'hit_behind',fallDown:false});
+ }
+ expect(computeDeathAnim({...input,health:0}).id===ANIM_ID.fightHit1).toBe(falls);
+});
+
+test('kickboxing NOFALL_2 keeps a low-health frontal hit standing',()=>{
+ const fight=damageSourceFight({combo:'UNARMED_4',move:1}),input=base({weapon:WEAPON.unarmed,pedPiece:PED_PIECE.torso,health:10,source:{ped:true,fight}});
+ expect(computeDamageAnim(input)).toMatchObject({id:ANIM_ID.fightHit1,fallDown:false,force:0});
+ expect(computeDamageAnim({...input,direction:1})).toMatchObject({clip:'ko_spin_r',fallDown:true,force:5});
+});
+
 test('a repeated body-part reaction is re-picked through CGeneral random samples',()=>{
  const samples=[0,32767,20000];
  const repeat=computeDamageAnim(base({pedPiece:PED_PIECE.torso,previousAnimId:ANIM_ID.damStomachFront,nextRandom:()=>samples.shift()!}));
@@ -135,6 +156,16 @@ test('a victim whose task refuses to abort is marked instead of animated, and Co
  expect(computeDamageAnim(base({victim:{...npc,taskRefusesAbort:true},pedPiece:PED_PIECE.torso}))).toMatchObject({id:ANIM_ID.doorLHingeO,clip:undefined,fallDown:false});
  expect(computeDamageEventAnim(base({health:0,weapon:WEAPON.shotgun,direction:2}))).toMatchObject({clip:'ko_skid_back'});
  expect(computeDamageEventAnim(base({health:30,pedPiece:PED_PIECE.torso}))).toMatchObject({clip:'dam_stomach_frmft'});
+});
+
+test('a front pistol whip selects its hit reaction and respects a task that refuses to abort',()=>{
+ const hit=base({direction:0,weapon:WEAPON.pistol,pedPiece:PED_PIECE.torso,
+  source:{ped:true,player:true,pistolWhip:{group:'melee_1',clip:'hita_2'}}});
+ const reaction=computeDamageAnim(hit);
+ expect(reaction).toMatchObject({id:ANIM_ID.pistolWhipHit,clip:'hita_2',fallDown:false});
+ expect(reaction.id).not.toBe(ANIM_ID.doorLHingeO);
+ expect(computeDamageAnim({...hit,victim:{...npc,taskRefusesAbort:true}}))
+  .toMatchObject({id:ANIM_ID.doorLHingeO,clip:undefined,fallDown:false});
 });
 
 test('bUpperBodyDamageAnimsOnly: a shotgun to the torso of a standing ped no longer knocks it down',()=>{

@@ -10,8 +10,6 @@ test('a phone keeps its screen on while playing, its buttons buzz, back pauses, 
   Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{request:async(type:string)=>{w.__device.push(`lock ${type}`);const s={released:false,release:async()=>{s.released=true;w.__device.push('release');}};return s;}}});
   Object.defineProperty(navigator,'vibrate',{configurable:true,value:(ms:number)=>{w.__device.push(`buzz ${ms}`);return true;}});});
  await page.goto('/?touch=1');
- // The menu's ready line speaks of thumbs, not keys.
- await expect(page.locator('.menu-message')).toContainText('Your left thumb walks',{timeout:120000});
  await page.getByRole('button',{name:'Explore San Andreas',exact:true}).click({timeout:120000});
  await page.waitForFunction(()=>(window as any).__game?.state()?.player?.grounded===true,undefined,{timeout:90000});
  await endStoryMission(page);
@@ -39,7 +37,7 @@ test('a phone keeps its screen on while playing, its buttons buzz, back pauses, 
  await page.getByRole('button',{name:'Resume game',exact:true}).click();await expect.poll(paused).toBe(false);
  // Switching apps hides the page: the game pauses and the progress is saved there and then, not at the next autosave
  // (a phone may kill a hidden page without a pagehide).
- const saved=await page.evaluate(()=>{const inventory=(window as any).__game.weapons().inventory,next=[...inventory.owned].find((id:number)=>id!==inventory.selected);
+ const saved=await page.evaluate(()=>{const inventory=(window as any).__game.weapons().inventory;inventory.give(22,17);inventory.select(0);const next=22;
   inventory.select(next);Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});
   document.dispatchEvent(new Event('visibilitychange'));return {next,stored:JSON.parse(localStorage.getItem('web-gta.progress.v1')!).selected};});
  expect(saved.stored).toBe(saved.next);

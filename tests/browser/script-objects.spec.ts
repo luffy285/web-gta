@@ -39,6 +39,55 @@ test('an object the script makes is drawn where the script puts it',async({page}
  expect(drawn.position).not.toBe(null);
  expect(Math.hypot(drawn.position!.x-drawn.expected.x,drawn.position!.y-drawn.expected.y,drawn.position!.z-drawn.expected.z)).toBeLessThan(.001);
 
+ // Attachments and script animation can supply a matrix while the stored Euler angles stay at zero.
+ const visibleYaw=()=>page.evaluate(handle=>{
+  const views=(window as any).__game.scriptObjectViews();
+  return [views.groupFor(handle).quaternion.y,views.bodyOf(handle).rotation().y].map(y=>Math.abs(y));
+ },made.handle);
+ await page.evaluate(handle=>{
+  const objects=(window as any).__game.missionForProfiling().runtime.game.objects;
+  objects.at(handle).matrix={right:{x:0,y:1,z:0},forward:{x:-1,y:0,z:0},up:{x:0,y:0,z:1}};
+ },made.handle);
+ await expect.poll(async()=>Math.min(...await visibleYaw())).toBeGreaterThan(.7);
+ const repeatedPoseWrites=await page.evaluate(handle=>{
+  const game=(window as any).__game,mission=game.missionForProfiling(),views=game.scriptObjectViews();
+  const object=mission.runtime.game.objects.at(handle),quaternion=views.groupFor(handle).quaternion;
+  const copy=quaternion.copy;
+  let writes=0;
+  quaternion.copy=function(source:typeof quaternion){writes++;return copy.call(this,source);};
+  try{
+   for(let i=0;i<10;i++){
+    object.matrix=structuredClone(object.matrix);
+    views.update(mission.scriptObjects(),0);
+   }
+   return writes;
+  }finally{quaternion.copy=copy;}
+ },made.handle);
+ expect(repeatedPoseWrites).toBe(0);
+ await page.evaluate(handle=>{
+  const objects=(window as any).__game.missionForProfiling().runtime.game.objects;
+  objects.setRotation(handle,0,0,0);
+ },made.handle);
+ await expect.poll(async()=>Math.max(...await visibleYaw())).toBeLessThan(.001);
+ const dynamicTilt=await page.evaluate(handle=>{
+  const game=(window as any).__game,mission=game.missionForProfiling(),views=game.scriptObjectViews();
+  const objects=mission.runtime.game.objects,object=objects.at(handle),body=views.bodyOf(handle);
+  const update=()=>views.update(mission.scriptObjects(),0);
+  objects.setDynamic(handle,true);
+  update();
+  object.matrix={right:{x:1,y:0,z:0},forward:{x:0,y:Math.SQRT1_2,z:Math.SQRT1_2},up:{x:0,y:-Math.SQRT1_2,z:Math.SQRT1_2}};
+  update();
+  const before=Math.abs(body.rotation().x);
+  objects.setRotation(handle,0,0,0);
+  update();
+  const after=Math.abs(body.rotation().x);
+  objects.setDynamic(handle,false);
+  update();
+  return {before,after};
+ },made.handle);
+ expect(dynamicTilt.before).toBeGreaterThan(.38);
+ expect(dynamicTilt.after).toBeLessThan(.001);
+
  // Moving the object in the script moves what is drawn, and deleting it takes the drawing away.
  const moved=await page.evaluate(async({handle}:{handle:number})=>{
   const game=(window as any).__game,mission=game.missionForProfiling();
@@ -57,6 +106,7 @@ test('an object the script makes is drawn where the script puts it',async({page}
  const hung=await page.evaluate(async()=>{
   const game=(window as any).__game,mission=game.missionForProfiling(),p=game.state().player.position;
   const car=mission.vehicles.create(411,{x:p.x+6,y:-p.z,z:p.y},0);
+  game.sim.timeMinutes=23*60;mission.runtime.game.clock.setGameClock(23,0,0,game.gameTimeMs());
   const deadline=Date.now()+45000;
   while(Date.now()<deadline&&!mission.vehicles.entity(car))await new Promise(r=>setTimeout(r,250));
   if(!mission.vehicles.entity(car))return {built:false};
@@ -68,6 +118,7 @@ test('an object the script makes is drawn where the script puts it',async({page}
   const at=mission.vehicles.positionOf(car),on=mission.runtime.game.objects.at(object.handle).position;
   const frame=mission.runtime.world.vehicleMatrix(car),expected={x:frame.position.x+2*frame.up.x,y:frame.position.y+2*frame.up.y,z:frame.position.z+2*frame.up.z};
   const before={...on};
+  const attachedContact=object.contactSurfaceBrightness??1;
   mission.vehicles.setPosition(car,{x:at.x+15,y:at.y,z:at.z});
   await new Promise(r=>setTimeout(r,600));
   const moved=mission.runtime.game.objects.at(object.handle).position;
@@ -76,8 +127,14 @@ test('an object the script makes is drawn where the script puts it',async({page}
   mission.vehicles.setPosition(car,{x:carNow.x+15,y:carNow.y,z:carNow.z});
   await new Promise(r=>setTimeout(r,600));
   const afterDetach=mission.runtime.game.objects.at(object.handle).position;
+  const detachedContact=object.contactSurfaceBrightness;
+  mission.runtime.game.objects.attach(object.handle,'vehicle',car,{x:0,y:0,z:2},{x:0,y:0,z:0});
+  game.sim.timeMinutes=12*60;mission.runtime.game.clock.setGameClock(12,0,0,game.gameTimeMs());
+  await new Promise(r=>setTimeout(r,300));
+  const reattachedContact=object.contactSurfaceBrightness;
   mission.runtime.game.objects.remove(object.handle);mission.vehicles.delete(car);
-  return {built:true,offsetError:Math.hypot(before.x-expected.x,before.y-expected.y,before.z-expected.z),followed:moved.x-before.x,stayed:afterDetach.x-moved.x};
+  return {built:true,offsetError:Math.hypot(before.x-expected.x,before.y-expected.y,before.z-expected.z),followed:moved.x-before.x,
+   stayed:afterDetach.x-moved.x,attachedContact,detachedContact,reattachedContact};
  });
  expect(hung.built).toBe(true);
  // A tilted car carries its local up axis with it; compare the full transformed offset in one physics pose.
@@ -85,6 +142,9 @@ test('an object the script makes is drawn where the script puts it',async({page}
  // The car moved fifteen east and the object went with it; once let go it stopped following.
  expect(hung.followed).toBeGreaterThan(10);
  expect(Math.abs(hung.stayed!)).toBeLessThan(.001);
+ expect(hung.attachedContact).toBe(1);
+ expect(hung.detachedContact).toBe(0.13333334028720856);
+ expect(hung.reattachedContact).toBe(hung.detachedContact);
 
  expect(errors).toEqual([]);
 });

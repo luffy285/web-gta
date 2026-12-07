@@ -1,5 +1,5 @@
-import {limitRadarPoint,radarNorth,radarPoint,RADAR_MIN_RANGE} from './nativeRadar';
-import {RADAR_SPRITE_NAMES,type ScmRadarBlip} from '../assets/scmRadarBlips';
+import {limitRadarPoint,radarNorth,radarPoint,RADAR_MIN_RANGE,RADAR_SPRITE_NAMES} from './nativeRadar';
+import type {ScmRadarBlip} from '../assets/scmRadarBlips';
 import {ZONE_SQUARES,type NativeZonesVisited} from '../world/nativeZonesVisited';
 import {FrontendMapView,FRONTEND_MAP_PAN_STEP,FRONTEND_MAP_TICK_MS,FRONTEND_MAP_WHEEL_STEP,FRONTEND_MAP_ZOOM_STEP} from './frontendMapView';
 import {elementSize} from './elementSize';
@@ -21,13 +21,13 @@ export interface ZoneOverlay {x1:number;z1:number;x2:number;z2:number;colour:str
 export class NativeMap {
  onFly?:(modelId:number)=>Promise<void>;
  onToggle?:(open:boolean)=>void;
- /** Whether the map may open now: not while the game shows its widescreen borders (a cutscene or scripted scene),
-  * where the HUD, the map with it, is hidden. */
+ /** Whether play or the pause menu can open the map under the current script's restrictions. */
  canOpen?:()=>boolean;
  /** Letter keys the open map takes from the game, passed on to CCheat's string. */
  onLetter?:(letter:string)=>void;
  readonly element=document.createElement('section');
  private image=new Image();
+ private radarButton:HTMLButtonElement;
  private mini:HTMLCanvasElement;
  private full:HTMLCanvasElement;
  private panel:HTMLElement;
@@ -36,16 +36,20 @@ export class NativeMap {
  private heading=0;
  /** Where the camera looks (atan2(dx, dz)) and CRadar::m_radarRange, for the HUD radar. */
  private radar:{viewHeading:number;range:number;ring?:number;altitude?:number;zoomed?:boolean;horizon?:number}={viewHeading:Math.PI,range:RADAR_MIN_RANGE};
- /** CHud::Draw's !bScriptDontDisplayRadar: DISPLAY_RADAR FALSE hides the radar. */
- showRadar(on:boolean){this.scriptRadar=on;this.radarShown();}
+ /** DISPLAY_RADAR controls the widget. Pause and widescreen keep its layout and suspend painting. */
+ showRadar(on:boolean,hudVisible:boolean){this.scriptRadar=on;this.hudVisible=hudVisible;this.radarShown();}
  private scriptRadar=true;
+ private hudVisible=false;
  /** FrontEndMenuManager.m_nRadarMode, the Display settings' Radar: the map and the blips; the blips alone (CRadar::DrawMap
   * draws no map sections, sea or gang overlay, and CHud::DrawRadar returns after DrawBlips: no disc, plane ring or
   * altimeter); or no radar at all (CHud::DrawRadar returns at once). */
  private radarMode:'map'|'blips'|'off'='map';
  setRadarMode(mode:'map'|'blips'|'off'){if(mode===this.radarMode)return;this.radarMode=mode;this.radarShown();this.draw();}
- private radarShown(){const b=this.element.querySelector<HTMLElement>('.minimap-button'),shown=this.scriptRadar&&this.radarMode!=='off';if(b&&b.hidden===shown)b.hidden=!shown;
-  if(!shown)this.altimeter.hidden=this.altimeterMark.hidden=true;}
+ private radarShown(){
+  const hidden=!this.scriptRadar||this.radarMode==='off';
+  if(this.radarButton.hidden!==hidden)this.radarButton.hidden=hidden;
+  if(hidden&&!this.altimeter.hidden)this.altimeter.hidden=this.altimeterMark.hidden=true;
+ }
  /** CHud::DrawRadar's altimeter: the bar left of the radar and its height mark. */
  private altimeter=document.createElement('div');private altimeterMark=document.createElement('div');
  private waypoint?:{x:number;z:number};
@@ -74,10 +78,12 @@ export class NativeMap {
  /** `after`: what the image waits for before it is fetched (the menu's button up, after what it waits on). */
  constructor(container:HTMLElement,after:Promise<unknown>=Promise.resolve()){
   this.element.className='native-navigation';
-  this.element.innerHTML=`<button class="minimap-button" aria-label="Open San Andreas map"><canvas width="220" height="220" aria-label="Local roads and player position"></canvas></button><section class="world-map-panel" hidden tabindex="-1" aria-label="San Andreas map"><div class="map-toolbar"><strong>San Andreas</strong><label>Destination <select class="map-destination" aria-label="Map destination"><option value="">Choose a place</option><option value="grove">Grove Street</option><option value="meadows">Verdant Meadows airfield</option><option value="ls-airport">Los Santos airport</option><option value="sf-airport">San Fierro airport</option><option value="lv-airport">Las Venturas airport</option></select></label><label>Aircraft <select aria-label="Aircraft" class="map-aircraft"><option value="593">Dodo</option><option value="476">Rustler</option><option value="519">Shamal</option><option value="511">Beagle</option><option value="512">Cropduster</option><option value="513">Stuntplane</option><option value="553">Nevada</option><option value="487">Maverick</option><option value="425">Hunter</option><option value="520">Hydra (VTOL)</option><option value="417">Leviathan</option><option value="447">Seasparrow</option><option value="469">Sparrow</option><option value="488">News Maverick</option><option value="497">Police Maverick</option><option value="548">Cargobob</option><option value="563">Raindance</option></select></label><button class="map-fly">Fly from Verdant Meadows</button><button class="map-clear">Clear waypoint</button><button class="map-close">Close <kbd>[M]</kbd></button></div><canvas width="1200" height="1200" aria-label="Full San Andreas map; click to set a waypoint"></canvas><p class="map-status" role="status">Loading original map…</p></section>`;
+  const flightControls=import.meta.env.DEV?`<label>Aircraft <select aria-label="Aircraft" class="map-aircraft"><option value="593">Dodo</option><option value="476">Rustler</option><option value="519">Shamal</option><option value="511">Beagle</option><option value="512">Cropduster</option><option value="513">Stuntplane</option><option value="553">Nevada</option><option value="487">Maverick</option><option value="425">Hunter</option><option value="520">Hydra (VTOL)</option><option value="417">Leviathan</option><option value="447">Seasparrow</option><option value="469">Sparrow</option><option value="488">News Maverick</option><option value="497">Police Maverick</option><option value="548">Cargobob</option><option value="563">Raindance</option></select></label><button class="map-fly">Fly from Verdant Meadows</button>`:'';
+  this.element.innerHTML=`<button class="minimap-button" aria-label="Open San Andreas map"><canvas width="220" height="220" aria-label="Local roads and player position"></canvas></button><section class="world-map-panel" hidden tabindex="-1" aria-label="San Andreas map"><div class="map-toolbar"><strong>San Andreas</strong><label>Destination <select class="map-destination" aria-label="Map destination"><option value="">Choose a place</option><option value="grove">Grove Street</option><option value="meadows">Verdant Meadows airfield</option><option value="ls-airport">Los Santos airport</option><option value="sf-airport">San Fierro airport</option><option value="lv-airport">Las Venturas airport</option></select></label>${flightControls}<button class="map-clear">Clear waypoint</button><button class="map-close">Close <kbd>[M]</kbd></button></div><canvas width="1200" height="1200" aria-label="Full San Andreas map; click to set a waypoint"></canvas><p class="map-status" role="status">Loading map…</p></section>`;
   container.append(this.element);
-  this.altimeter.className='radar-altimeter';this.altimeterMark.className='radar-altimeter-mark';this.altimeter.hidden=this.altimeterMark.hidden=true;this.element.append(this.altimeter,this.altimeterMark);this.mini=this.element.querySelector('.minimap-button canvas')!;this.full=this.element.querySelector('.world-map-panel canvas')!;this.panel=this.element.querySelector('.world-map-panel')!;this.status=this.element.querySelector('.map-status')!;
-  this.element.querySelector<HTMLButtonElement>('.minimap-button')!.onclick=()=>this.toggle();
+  this.altimeter.className='radar-altimeter';this.altimeterMark.className='radar-altimeter-mark';this.altimeter.hidden=this.altimeterMark.hidden=true;this.element.append(this.altimeter,this.altimeterMark);
+  this.radarButton=this.element.querySelector('.minimap-button')!;this.mini=this.radarButton.querySelector('canvas')!;this.full=this.element.querySelector('.world-map-panel canvas')!;this.panel=this.element.querySelector('.world-map-panel')!;this.status=this.element.querySelector('.map-status')!;
+  this.radarButton.onclick=()=>this.toggle();
   this.element.querySelector<HTMLButtonElement>('.map-close')!.onclick=()=>this.toggle(false);
   // Tab and Shift+Tab stay among the open map's controls, wrapping round; M closes it from any but a list.
   this.panel.addEventListener('keydown',e=>{
@@ -95,12 +101,24 @@ export class NativeMap {
   this.panel.addEventListener('keyup',e=>{this.mapKeys.delete(e.code);});
   // CPad::IsMouseWheelUp zooms in, down zooms out, 28 lines a notch; a sideways scroll does nothing.
   this.full.addEventListener('wheel',e=>{e.preventDefault();if(e.deltaY===0)return;this.view.zoom(e.deltaY<0?FRONTEND_MAP_WHEEL_STEP:-FRONTEND_MAP_WHEEL_STEP);this.requestDraw();},{passive:false});
-  // On a touch screen one finger drags the map and two pinch it, about the point between them, as the mobile ports'
-  // map does; a tap still sets the waypoint, and the click that ends a drag or pinch does not.
-  const fingers=new Map<number,{x:number;y:number}>();let travel=0,dragged=false;
+  // One finger pans and two pinch. A single finger released in place sets a waypoint, even when the browser
+  // generates no click after a touch gesture.
+  const fingers=new Map<number,{x:number;y:number}>();let travel=0,dragged=false,mousePress=false;
+  const setWaypoint=(x:number,y:number)=>{
+   this.panel.focus({preventScroll:true});
+   const r=this.full.getBoundingClientRect(),side=Math.min(r.width,r.height);
+   if(!side)return;
+   // A narrow panel can letterbox the map. Only the drawn square accepts a waypoint.
+   const u=(x-r.left-(r.width-side)/2)/side,v=(y-r.top-(r.height-side)/2)/side;
+   if(u<0||u>1||v<0||v>1)return;
+   this.notice=undefined;
+   this.element.querySelector<HTMLSelectElement>('.map-destination')!.value='';
+   const m=this.view.toMap(u,v);this.waypoint=mapToWorld(m.x,m.y);this.draw();
+  };
   const gesture=()=>{const ps=[...fingers.values()],n=ps.length||1;return {x:ps.reduce((t,p)=>t+p.x,0)/n,y:ps.reduce((t,p)=>t+p.y,0)/n,spread:ps.length>1?Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y):0};};
   this.full.addEventListener('pointerdown',e=>{
-   if(e.pointerType!=='touch'){dragged=false;return;}
+   mousePress=e.pointerType!=='touch'&&e.button===0;
+   if(e.pointerType!=='touch')return;
    try{this.full.setPointerCapture(e.pointerId);}catch{/* the pointer is already gone */}
    if(!fingers.size){travel=0;dragged=false;}
    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(fingers.size>1)dragged=true;
@@ -114,22 +132,25 @@ export class NativeMap {
    this.view.follow({u:u(a.x),v:v(a.y),spread:a.spread},{u:u(b.x),v:v(b.y),spread:b.spread});
    this.requestDraw();
   });
-  const lift=(e:PointerEvent)=>{fingers.delete(e.pointerId);};
-  this.full.addEventListener('pointerup',lift);this.full.addEventListener('pointercancel',lift);
+  this.full.addEventListener('pointerup',e=>{
+   if(fingers.delete(e.pointerId)&&!dragged)setWaypoint(e.clientX,e.clientY);
+  });
+  const cancel=(e:PointerEvent)=>{fingers.delete(e.pointerId);mousePress=false;};
+  this.full.addEventListener('pointercancel',cancel);
+  this.full.addEventListener('lostpointercapture',e=>{fingers.delete(e.pointerId);});
   this.element.querySelector<HTMLButtonElement>('.map-clear')!.onclick=()=>{this.notice=undefined;this.waypoint=undefined;this.element.querySelector<HTMLSelectElement>('.map-destination')!.value='';this.draw();};
-  this.element.querySelector<HTMLSelectElement>('.map-destination')!.onchange=e=>{const places:Record<string,{x:number;z:number}>={grove:{x:2495,z:1687},meadows:{x:400,z:-2500},'ls-airport':{x:1685,z:2420},'sf-airport':{x:-1330,z:240},'lv-airport':{x:1450,z:-1450}};const destination=places[(e.target as HTMLSelectElement).value];if(destination){this.notice=undefined;this.waypoint={...destination};this.draw();}(e.target as HTMLSelectElement).blur();};
-  const fly=this.element.querySelector<HTMLButtonElement>('.map-fly')!;
-  fly.onclick=async()=>{if(!this.onFly)return;fly.disabled=true;try{await this.onFly(Number(this.element.querySelector<HTMLSelectElement>('.map-aircraft')!.value));}catch(error){this.notice=error instanceof Error?error.message:String(error);this.draw();}finally{fly.disabled=false;}};
+  this.element.querySelector<HTMLSelectElement>('.map-destination')!.onchange=e=>{const places:Record<string,{x:number;z:number}>={grove:{x:2495,z:1687},meadows:{x:400,z:-2500},'ls-airport':{x:1685,z:2420},'sf-airport':{x:-1330,z:240},'lv-airport':{x:1450,z:-1450}};const destination=places[(e.target as HTMLSelectElement).value];if(destination){this.notice=undefined;this.waypoint={...destination};this.draw();}this.panel.focus({preventScroll:true});};
+  if(import.meta.env.DEV){
+   const fly=this.element.querySelector<HTMLButtonElement>('.map-fly')!;
+   fly.onclick=async()=>{if(!this.onFly)return;fly.disabled=true;try{await this.onFly(Number(this.element.querySelector<HTMLSelectElement>('.map-aircraft')!.value));}catch(error){this.notice=error instanceof Error?error.message:String(error);this.draw();}finally{fly.disabled=false;}};
+  }
   const track=(e:MouseEvent)=>{const r=this.full.getBoundingClientRect(),side=Math.min(r.width,r.height),u=(e.clientX-r.left-(r.width-side)/2)/side,v=(e.clientY-r.top-(r.height-side)/2)/side;this.pointer=u>=0&&u<=1&&v>=0&&v<=1?{x:u,y:v,held:(e.buttons&1)!==0}:undefined;this.requestDraw();};
   this.full.addEventListener('mousemove',track);this.full.addEventListener('mousedown',track);this.full.addEventListener('mouseup',track);this.full.addEventListener('mouseleave',()=>{this.pointer=undefined;this.requestDraw();});
-  this.full.onclick=e=>{if(dragged){dragged=false;return;}this.notice=undefined;this.element.querySelector<HTMLSelectElement>('.map-destination')!.value='';const r=this.full.getBoundingClientRect();
-   // The square map is drawn contained (object-fit) in a box the panel may squeeze out of square: measure the click
-   // against the drawn square, and leave the bars beside it alone.
-   const side=Math.min(r.width,r.height),u=(e.clientX-r.left-(r.width-side)/2)/side,v=(e.clientY-r.top-(r.height-side)/2)/side;
-   if(u<0||u>1||v<0||v>1)return;
-   const m=this.view.toMap(u,v);this.waypoint=mapToWorld(m.x,m.y);this.draw();};
+  this.full.onclick=e=>{
+   if(!mousePress)return;
+   mousePress=false;setWaypoint(e.clientX,e.clientY);
+  };
   this.image.onload=()=>{this.loaded=true;this.draw();};this.image.onerror=()=>{this.status.textContent='Map image could not load. Reload to retry.';};
-  this.element.addEventListener('click',e=>{if(e.target instanceof HTMLButtonElement)e.target.blur();});
   // The radar is first drawn when play starts: fetch it once the menu is ready. A low priority alone still shared a
   // phone's connection with the start package the menu waits on (1.1 MB beside its 9.5).
   this.image.fetchPriority='low';void after.then(()=>{this.image.src=`${import.meta.env.BASE_URL}play/navigation/san-andreas.png`;});
@@ -150,7 +171,9 @@ export class NativeMap {
  private notice?:string;
  toggle(open=!this.open){if(open&&!this.open&&this.canOpen?.()===false)return;if(open!==this.open){this.view.reset();this.mapKeys.clear();}this.notice=undefined;this.panel.hidden=!open;this.onToggle?.(open);
   // The open map takes the keyboard (Tab walks its controls from the panel); closed, the game has it back.
-  if(open)this.panel.focus({preventScroll:true});else if(this.panel.contains(document.activeElement)||document.activeElement instanceof HTMLButtonElement)(document.querySelector('canvas.world') as HTMLCanvasElement|null)?.focus();
+  if(open)this.panel.focus({preventScroll:true});
+  else if(this.panel.contains(document.activeElement)||document.activeElement===this.radarButton||document.activeElement===document.body)
+   document.querySelector<HTMLCanvasElement>('canvas.world')?.focus({preventScroll:true});
   this.draw();}
  update(position:{x:number;z:number},heading:number,radar?:{viewHeading:number;range:number;ring?:number;altitude?:number;zoomed?:boolean;horizon?:number}){this.stepMapKeys();if(radar)this.radar=radar;this.position={x:position.x,z:position.z};this.heading=heading;this.draw();}
  snapshot(){return {position:{...this.position},heading:this.heading,...this.radar};}
@@ -192,14 +215,20 @@ export class NativeMap {
  private drawQueued=false;
  private requestDraw(){if(this.drawQueued)return;this.drawQueued=true;requestAnimationFrame(()=>{this.drawQueued=false;this.draw();});}
  private draw(){
-  const p=worldToMap(this.position.x,this.position.z),distance=this.waypoint?Math.hypot(this.waypoint.x-this.position.x,this.waypoint.z-this.position.z):undefined;
-  if(this.loaded)this.status.textContent=this.notice??(distance===undefined?(document.documentElement.classList.contains('touch')?'North is up · Pinch zooms · Drag pans · Tap to set a destination.':'North is up · Wheel or PgUp/PgDn zooms · Arrows pan · Home finds CJ · Click to set a destination.'):`Waypoint ${Math.round(distance)} m away · straight-line distance`);
-  const draw=(canvas:HTMLCanvasElement,full:boolean)=>{
-   const win=this.view.window,c=canvas.getContext('2d')!,w=canvas.width,span=full?win.span:700/6000,scale=w/span,ox=full?win.x:p.x-span/2,oy=full?win.y:p.y-span/2;
+  const drawRadar=this.hudVisible&&!this.radarButton.hidden,drawMap=this.open;
+  if(!drawRadar&&!drawMap)return;
+  const drawFullMap=()=>{
+   const p=worldToMap(this.position.x,this.position.z);
+   if(this.loaded){
+    const distance=this.waypoint?Math.hypot(this.waypoint.x-this.position.x,this.waypoint.z-this.position.z):undefined;
+    const status=this.notice??(distance===undefined?(document.documentElement.classList.contains('touch')?'North is up · Pinch zooms · Drag pans · Tap to set a destination.':'North is up · Wheel or PgUp/PgDn zooms · Arrows pan · Home finds CJ · Click to set a destination.'):`Waypoint ${Math.round(distance)} m away · straight-line distance`);
+    if(this.status.textContent!==status)this.status.textContent=status;
+   }
+   const {x:ox,y:oy,span}=this.view.window,c=this.full.getContext('2d')!,w=this.full.width,scale=w/span;
    c.clearRect(0,0,w,w);c.fillStyle='#79aabd';c.fillRect(0,0,w,w);
    if(this.loaded)c.drawImage(this.image,-ox*scale,-oy*scale,scale,scale);
    for(const o of this.zoneOverlays){const a=worldToMap(o.x1,o.z1),b=worldToMap(o.x2,o.z2);c.fillStyle=o.colour;c.fillRect((a.x-ox)*scale,(a.y-oy)*scale,(b.x-a.x)*scale,(b.y-a.y)*scale);}
-   if(full)this.drawMapBlips(c,w,ox,oy,scale);
+   this.drawMapBlips(c,w,ox,oy,scale);
    const px=(p.x-ox)*scale,py=(p.y-oy)*scale;
    // The frontend map has no north blip and no line to the waypoint: the waypoint's own sprite at its spot, drawn
    // after the other blips, and the player as DrawYouAreHereSprite (below).
@@ -256,7 +285,7 @@ export class NativeMap {
    // at the 59 like the radar, and flipped as the rotating sprites are.
    if(this.radar.ring!==undefined&&this.sprites.ring){const side=59*Math.SQRT2*u;c.save();c.translate(C,C);c.rotate(-this.radar.ring);c.scale(1,-1);c.drawImage(this.sprites.ring,-side/2,-side/2,side,side);c.restore();}
    // The altimeter: 76 lines tall beside the radar; the mark climbs to the top at 200 units, or at 950 above 200.
-   const alt=this.radar.altitude;this.altimeter.hidden=this.altimeterMark.hidden=alt===undefined||!this.scriptRadar||this.radarMode==='off';
+   const alt=this.radar.altitude;this.altimeter.hidden=this.altimeterMark.hidden=alt===undefined;
    if(alt!==undefined){const scale=alt<=200?200:950;this.altimeterMark.style.setProperty('--height',String(Math.min(76,76*Math.max(0,alt)/scale)));}
    }else this.altimeter.hidden=this.altimeterMark.hidden=true;
    // The four RADAR_DISC quarters: as drawn top left, mirrored across the centre for the others.
@@ -312,6 +341,7 @@ export class NativeMap {
    else{const dir=radarPoint({x:Math.sin(this.heading),z:Math.cos(this.heading)},viewHeading,1),s=w*.055;
    c.save();c.translate(C,C);c.rotate(Math.atan2(-dir.u,-dir.v));c.beginPath();c.moveTo(0,s);c.lineTo(-s*.7,-s*.8);c.lineTo(0,-s*.4);c.lineTo(s*.7,-s*.8);c.closePath();c.fillStyle='white';c.strokeStyle='#111';c.lineWidth=2;c.fill();c.stroke();c.restore();}
   };
-  radar(this.mini);if(this.open)draw(this.full,true);
+  if(drawRadar)radar(this.mini);
+  if(drawMap)drawFullMap();
  }
 }
