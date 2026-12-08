@@ -19,9 +19,11 @@ test('a stall resynchronises the grid instead of drawing a burst of catch-up fra
  expect(frameDue(pacer,1534,30)).toBe(true);
 });
 test('display settings default to the limiter and subtitles on and the radar\'s map and blips, and reject junk',()=>{
- expect(parseDisplaySettings(null)).toEqual({frameLimiter:true,subtitles:true,radarMode:'map'});
- expect(parseDisplaySettings({frameLimiter:false})).toEqual({frameLimiter:false,subtitles:true,radarMode:'map'});
- expect(parseDisplaySettings({frameLimiter:'no',subtitles:'off',radarMode:'none'})).toEqual({frameLimiter:true,subtitles:true,radarMode:'map'});
+ expect(parseDisplaySettings(null)).toEqual({frameLimiter:true,frameCap:30,showFps:false,subtitles:true,radarMode:'map'});
+ expect(parseDisplaySettings({frameLimiter:false})).toMatchObject({frameLimiter:false,frameCap:0,showFps:false,subtitles:true,radarMode:'map'});
+ expect(parseDisplaySettings({frameLimiter:'no',subtitles:'off',radarMode:'none'})).toMatchObject({frameLimiter:true,frameCap:30,showFps:false,subtitles:true,radarMode:'map'});
+ expect(parseDisplaySettings({frameCap:60,showFps:true})).toMatchObject({frameLimiter:false,frameCap:60,showFps:true});
+ expect(parseDisplaySettings({frameCap:120,frameLimiter:true}).frameCap).toBe(30);
  // Subtitles off and the Radar Mode (the PC's and the mobile ports' options) are kept.
  expect(parseDisplaySettings({subtitles:false})).toMatchObject({subtitles:false});
  expect(parseDisplaySettings({radarMode:'blips'}).radarMode).toBe('blips');expect(parseDisplaySettings({radarMode:'off'}).radarMode).toBe('off');

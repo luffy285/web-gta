@@ -2,7 +2,7 @@
  * (Safari on an iPhone, Chrome before fullscreen) draws less than 100vh, the height with them hidden, and the page,
  * which never scrolls, never hides them: vh would lay the HUD out for a taller screen than the one shown. */
 :root{--screen-h:100vh}@supports(height:100dvh){:root{--screen-h:100dvh}}
-@font-face{font-family:Unifraktur;src:url('/fonts/UnifrakturCook-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+@font-face{font-family:Unifraktur;src:url('../fonts/UnifrakturCook-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
 :root{font-family:Arial,Helvetica,sans-serif;color:#eee9d8;background:#151d19;font-synthesis:none}
 *{box-sizing:border-box}html,body{overscroll-behavior:none}body{margin:0;overflow:hidden}button{font:inherit}button:focus-visible{outline:2px solid #c0d394;outline-offset:7px}[hidden]{display:none!important}
 #app,.world{width:100vw;height:100dvh;display:block}.world{outline:none;position:absolute;inset:0;touch-action:none}
@@ -183,10 +183,27 @@
 }
 
 :is(.audio-panel,.display-panel){margin-top:22px;width:min(330px,80vw);font-size:13px;color:#d9ddcc}:is(.audio-panel,.display-panel)>label{display:flex;justify-content:space-between;margin:12px 0 6px}.audio-panel input[type=range]{width:100%;accent-color:#a4ba80}:is(.audio-panel,.display-panel) .mute{justify-content:flex-start;gap:9px;align-items:center}#audio-status{font-size:11px;line-height:1.5}:is(.audio-panel,.display-panel) input:focus-visible{outline:2px solid #c0d394;outline-offset:3px}
+:is(.graphics-panel,.fps-panel,.saves-panel){margin-top:22px;width:min(360px,80vw);font-size:13px;color:#d9ddcc}
+:is(.graphics-panel,.fps-panel)>label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.graphics-panel label>span{display:flex;align-items:center;gap:8px}.graphics-panel input[type=range]{width:min(180px,40vw);accent-color:#a4ba80}
+:is(.graphics-panel,.fps-panel) select{max-width:60%;color:#e4ebdc;background:#263125;border:1px solid #a4b99146;border-radius:4px;padding:4px}
+.saves-panel p{font-size:12px;line-height:1.5;color:#d6dfcd}.saves-panel #save-status:empty{display:none}
+.fps-counter{position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));padding:4px 7px;border-radius:4px;background:#101510b8;color:#e5efce;font:600 12px/1.2 ui-monospace,monospace;pointer-events:none}
 
 
 .brief-panel{margin-top:20px;width:min(520px,84vw);max-height:calc(42 * var(--screen-h) / 100);overflow:auto;overscroll-behavior:contain;font-size:14px;line-height:1.45;color:#d9ddcc}.brief-panel ol{list-style:none;margin:0;padding:0}.brief-panel li{white-space:pre-line;padding:7px 0;border-bottom:1px solid #ffffff1c}.brief-panel li:last-child{color:#f3efdd;border-bottom:none}
 .lighting-panel{margin-top:22px;width:min(400px,80vw);font-size:13px;color:#d9ddcc}.lighting-panel label{display:block;margin:12px 0}.lighting-panel input,.lighting-panel select{display:block;width:100%;margin-top:6px;font:inherit;color:#ede8d3;background:#243129;border:1px solid #77836d;padding:6px}.lighting-panel button{font-size:14px;margin-top:8px}#lighting-status{font-size:12px;line-height:1.5}
+
+.mods-panel{margin-top:22px;width:min(500px,88vw);max-height:calc(60 * var(--screen-h) / 100);overflow:auto;overscroll-behavior:contain;font-size:13px;color:#d9ddcc}
+.mods-panel select{display:block;width:100%;margin-bottom:12px;font:inherit;color:#ede8d3;background:#243129;border:1px solid #77836d;padding:6px}
+.mods-loading{font-size:13px;color:#c6d4be}
+.mods-section{margin-bottom:16px}
+.mods-section h3{margin:0 0 6px;font-size:14px;color:#edf0e6}
+.mods-section ul{list-style:none;margin:0;padding:0 0 0 16px}
+.mods-section li{white-space:pre-line;padding:4px 0;border-bottom:1px solid #ffffff1c;font-size:12px;line-height:1.4}
+.mods-section li:last-child{border-bottom:none}
+.mods-section li ul{margin-top:4px;padding-left:12px}
+.mods-section li ul li{font-size:11px;color:#b8c5ad}
 
 
 /* CRadar::TransformRadarPointToScreenSpace: centred 87 across and 66 up of the 640 by 448 frame, 76 lines tall;

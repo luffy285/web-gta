@@ -1,6 +1,6 @@
 import type {Input} from './Input';
 import {gyroLook} from './gyroAim';
-import {ANALOG_SENSITIVITY_RANGE,BUTTON_SCALE_RANGE,DEFAULT_TOUCH,DRAW_DISTANCE_RANGE,LAYOUT_RANGE,LOOK_SPEED_RANGE,tiltSteering,type LayoutEntry,type TouchSettings} from './touchSettings';
+import {ANALOG_SENSITIVITY_RANGE,BUTTON_SCALE_RANGE,DEFAULT_TOUCH,LAYOUT_RANGE,LOOK_SPEED_RANGE,tiltSteering,type LayoutEntry,type TouchSettings} from './touchSettings';
 import {setTouchWidgetArt,touchIconSvg,touchWidgetArtHtml,useTouchWidgetAtlas,type TouchIcon} from './touchIcons';
 import type {TouchWidgetArt} from './touchWidgetArt';
 import {touchHaptic} from './haptics';
@@ -782,36 +782,18 @@ export function touchSettingsPanel(current:()=>TouchSettings,change:(settings:To
 <label>Button size <input type="range" class="touch-button-size" aria-label="Button size" min="${BUTTON_SCALE_RANGE.min}" max="${BUTTON_SCALE_RANGE.max}" step="0.05"></label>
 <label>Vibration <input type="checkbox" class="touch-vibration" aria-label="Vibration"></label>
 <label>Auto climb <input type="checkbox" class="touch-auto-climb" aria-label="Auto climb"></label>
-<label>Population <select class="touch-density" aria-label="Population"><option value="full">Full</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
-<label>Draw distance <input type="range" class="touch-draw-distance" aria-label="Draw distance" min="${DRAW_DISTANCE_RANGE.min}" max="${DRAW_DISTANCE_RANGE.max}" step="1"></label>
-<label>Visual effects <select class="touch-effects" aria-label="Visual effects"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-<label>Resolution <select class="touch-resolution" aria-label="Resolution"><option value="low">Low (softer, faster)</option><option value="standard">Standard</option><option value="high">High (sharper, slower)</option></select></label>
-<label>Adaptive resolution <input type="checkbox" class="touch-dynamic-resolution" aria-label="Adaptive resolution"></label>
-<label>Car reflections <input type="checkbox" class="touch-car-reflections" aria-label="Car reflections"></label>
-<label>Shadows <input type="checkbox" class="touch-shadows" aria-label="Shadows"></label>
 <button type="button" class="touch-adjust-open">Adjust controls</button>
 <small class="touch-note"></small>`;
  const steering=panel.querySelector<HTMLSelectElement>('.touch-steering')!,aim=panel.querySelector<HTMLSelectElement>('.touch-aim')!;
  const analog=panel.querySelector<HTMLInputElement>('.touch-analog')!,look=panel.querySelector<HTMLInputElement>('.touch-look-speed')!,size=panel.querySelector<HTMLInputElement>('.touch-button-size')!,note=panel.querySelector<HTMLElement>('.touch-note')!;
- const reflections=panel.querySelector<HTMLInputElement>('.touch-car-reflections')!,shadows=panel.querySelector<HTMLInputElement>('.touch-shadows')!;
- const dynamic=panel.querySelector<HTMLInputElement>('.touch-dynamic-resolution')!,gyro=panel.querySelector<HTMLInputElement>('.touch-gyro')!;
+ const gyro=panel.querySelector<HTMLInputElement>('.touch-gyro')!;
  const vibration=panel.querySelector<HTMLInputElement>('.touch-vibration')!,invert=panel.querySelector<HTMLInputElement>('.touch-invert')!,autoClimb=panel.querySelector<HTMLInputElement>('.touch-auto-climb')!;
- const density=panel.querySelector<HTMLSelectElement>('.touch-density')!,resolution=panel.querySelector<HTMLSelectElement>('.touch-resolution')!,effects=panel.querySelector<HTMLSelectElement>('.touch-effects')!,drawDistance=panel.querySelector<HTMLInputElement>('.touch-draw-distance')!;
  // The settings can change outside the panel (the steering popup): it shows them afresh each time it is opened.
- const refresh=()=>{const settings=current();steering.value=settings.steering;aim.value=settings.aimAssist?'assist':'free';look.value=String(settings.lookSpeed);analog.value=String(settings.analogSensitivity);size.value=String(settings.buttonScale);vibration.checked=settings.vibration;autoClimb.checked=settings.autoClimb;invert.checked=settings.invertLook;gyro.checked=settings.gyroAim;resolution.value=settings.resolution;dynamic.checked=settings.dynamicResolution;reflections.checked=settings.carReflections;shadows.checked=settings.shadows;effects.value=settings.effects;drawDistance.value=String(settings.drawDistance);density.value=settings.density;note.textContent='';};refresh();
+ const refresh=()=>{const settings=current();steering.value=settings.steering;aim.value=settings.aimAssist?'assist':'free';look.value=String(settings.lookSpeed);analog.value=String(settings.analogSensitivity);size.value=String(settings.buttonScale);vibration.checked=settings.vibration;autoClimb.checked=settings.autoClimb;invert.checked=settings.invertLook;gyro.checked=settings.gyroAim;note.textContent='';};refresh();
  vibration.onchange=()=>update({vibration:vibration.checked});autoClimb.onchange=()=>update({autoClimb:autoClimb.checked});invert.onchange=()=>update({invertLook:invert.checked});
- // Adaptive resolution: drawn softer while the phone cannot keep up (dynamicResolution), the chosen one otherwise.
- dynamic.onchange=()=>update({dynamicResolution:dynamic.checked});
  // Gyro aiming asks iOS for the motion sensors (only on a tap); refused, it stays off.
  gyro.onchange=async()=>{note.textContent='';if(!gyro.checked){update({gyroAim:false});return;}
   if(await motionAllowed('DeviceMotionEvent'))update({gyroAim:true});else{gyro.checked=false;note.textContent='Motion sensors were not allowed, so gyro aiming stays off.';}};
- // A quality setting set by the player is chosen: the first play's measure leaves them be.
- resolution.onchange=()=>update({resolution:resolution.value==='high'||resolution.value==='low'?resolution.value:'standard',qualityChosen:true,wheelMeasured:true,flightMeasured:true});
- density.onchange=()=>update({density:density.value==='full'||density.value==='low'?density.value:'medium',qualityChosen:true,wheelMeasured:true,flightMeasured:true});
- effects.onchange=()=>update({effects:effects.value==='low'||effects.value==='medium'?effects.value:'high',qualityChosen:true,wheelMeasured:true,flightMeasured:true});
- drawDistance.oninput=()=>update({drawDistance:Number(drawDistance.value),qualityChosen:true,wheelMeasured:true,flightMeasured:true});
- reflections.onchange=()=>update({carReflections:reflections.checked,qualityChosen:true,wheelMeasured:true,flightMeasured:true});
- shadows.onchange=()=>update({shadows:shadows.checked,qualityChosen:true,wheelMeasured:true,flightMeasured:true});
  const update=(next:Partial<TouchSettings>)=>change({...current(),...next});
  steering.onchange=async()=>{
   note.textContent='';
@@ -821,8 +803,5 @@ export function touchSettingsPanel(current:()=>TouchSettings,change:(settings:To
  aim.onchange=()=>update({aimAssist:aim.value==='assist'});
  const adjustOpen=panel.querySelector<HTMLButtonElement>('.touch-adjust-open')!;adjustOpen.hidden=!adjust;adjustOpen.onclick=()=>adjust?.();
  look.oninput=()=>update({lookSpeed:Number(look.value)});analog.oninput=()=>update({analogSensitivity:Number(analog.value)});size.oninput=()=>update({buttonScale:Number(size.value)});
- // The port's graphics settings stand on the Display page (the PC's Display Setup), the rest on Controls.
- const display=document.createElement('p');display.className='touch-settings touch-display';display.innerHTML='<b>Graphics</b>';
- for(const input of [resolution,dynamic,effects,drawDistance,shadows,reflections,density])display.append(input.closest('label')!);
- return {element:panel,display,refresh};
+ return {element:panel,refresh};
 }

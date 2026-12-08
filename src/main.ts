@@ -44,7 +44,7 @@ import {STAT_CALORIES,STAT_CITY_UNLOCKED,STAT_COST_OF_PROPERTY_DAMAGED,STAT_KILL
 import {NativeShinyTexts} from './render/NativeShinyTexts';
 import {pedSignalQuad,type ShinyQuad} from './world/nativeShinyTexts';
 import {nativeWeaponMovement} from './weapons/nativeWeaponMovement';
-import {Progression} from './simulation/Progression';
+import {importBrowserSave,Progression,readBrowserSave} from './simulation/Progression';
 import type {RoadTrafficHazards,WeavePed,WeaveTraffic,WeaveVehicle} from './vehicle/nativeCarCtrl';
 /** A script heading, degrees clockwise from north, as the yaw the browser turns bodies by. */
 const scriptYaw=(degrees:number)=>degrees*Math.PI/180+Math.PI;
@@ -511,6 +511,7 @@ const gameMenu = document.querySelector<HTMLElement>('#game-menu')!;
 if (import.meta.env.DEV) mountDeveloperMenu(gameMenu);
 const focusedMenuControl = document.activeElement;
 const hud = new Hud(app, canvas, gameMenu); hud.setMenu(true);
+const fpsCounter=document.createElement('output');fpsCounter.className='fps-counter';fpsCounter.setAttribute('aria-label','Frames per second');fpsCounter.hidden=true;hud.element.append(fpsCounter);
 if (focusedMenuControl instanceof HTMLElement && gameMenu.contains(focusedMenuControl)) {
   focusedMenuControl.focus({ preventScroll: true });
 }
@@ -1815,6 +1816,33 @@ async function boot() {
   const freshGame=new URLSearchParams(location.search).has('new-game');
   if(freshGame){const u=new URL(location.href);u.searchParams.delete('new-game');history.replaceState(history.state,'',u.href);}
   const progression=new Progression(weapons.inventory,sim,progressStorage,freshGame);
+  const saveStatus=hud.element.querySelector<HTMLElement>('#save-status')!;
+  const saveNow=hud.element.querySelector<HTMLButtonElement>('#save-browser')!;
+  const exportSave=hud.element.querySelector<HTMLButtonElement>('#export-save')!;
+  const importSave=hud.element.querySelector<HTMLButtonElement>('#import-save')!;
+  const saveFile=hud.element.querySelector<HTMLInputElement>('#save-file')!;
+  const reportSave=(message:string)=>{saveStatus.textContent=message;};
+  saveNow.onclick=()=>reportSave(progression.save()?'Progress saved in this browser. Your last checkpoint is unchanged.':'Could not save: browser storage is unavailable or the save changed in another tab.');
+  exportSave.onclick=()=>{
+   if(!progressStorage||!progression.save()){reportSave('Could not save before export: browser storage is unavailable or the save changed in another tab.');return;}
+   const result=readBrowserSave(progressStorage);
+   if(!result.ok){reportSave(result.reason==='missing'?'There is no browser save to export.':'Could not read the browser save.');return;}
+   if(!result.contents){reportSave('There is no browser save to export.');return;}
+   const blob=URL.createObjectURL(new Blob([result.contents],{type:'application/json'})),link=document.createElement('a');
+   link.href=blob;link.download=`san-andreas-save-${new Date().toISOString().slice(0,10)}.json`;link.click();
+   setTimeout(()=>URL.revokeObjectURL(blob),1000);reportSave('Save exported as a JSON file.');
+  };
+  importSave.onclick=()=>{saveFile.value='';saveFile.click();};
+  saveFile.onchange=async()=>{
+   const file=saveFile.files?.[0];if(!file)return;
+   if(!progressStorage){reportSave('Browser storage is unavailable; the save was not imported.');return;}
+   if(!confirm('Import this save and replace the progress currently stored in this browser?'))return;
+   try{
+    const result=importBrowserSave(await file.text(),progressStorage);
+    if(!result.ok){reportSave(result.reason==='invalid'?'That file is not a supported San Andreas save.':'Could not write the imported save to browser storage.');return;}
+    reportSave('Save imported. Reloading…');location.reload();
+   }catch(error){reportSave(`Could not read the selected save file: ${error instanceof Error?error.message:String(error)}`);}
+  };
   function restorePropertyProgress(script?:NonNullable<typeof mission>){
     if(!progression.ownedProperties.size&&!progression.propertyOffers.size)return;
     const runtime=script?.runtime,space=runtime?.scriptSpace;
@@ -1860,11 +1888,10 @@ async function boot() {
    const start=devicePreset(navigator as Navigator&{deviceMemory?:number});
    if(start){touchSettings={...touchSettings,...QUALITY_PRESETS[start],qualityChosen:start==='low',wheelMeasured:start==='low',flightMeasured:start==='low'};saveTouchSettings(touchSettings);}
   }
-  // The touch settings' Visual effects set the FX quality (the port's MOB_VS); elsewhere the game runs at high.
-  // and its Draw distance TheCamera's LOD distance multiplier (the port's MOB_DD); elsewhere the game draws at its default.
+  // Graphics settings choose the FX quality and TheCamera's LOD distance multiplier.
   // A touch screen draws a building's alpha in one pass, as the mobile ports' shaders do (setBuildingDualPass).
   setBuildingDualPass(!touchScreen);
-  const applyVisualEffects=()=>{setFxQuality(touchScreen?touchSettings.effects:'high');setDrawDistance(touchScreen?touchSettings.drawDistance:DRAW_DISTANCE_DEFAULT);setViewDistance(touchScreen&&touchSettings.effects==='low',touchSettings.drawDistance);CAR_REFLECTIONS.value=!touchScreen||touchSettings.carReflections;setRealTimeShadows(!touchScreen||touchSettings.shadows);};applyVisualEffects();
+  const applyVisualEffects=()=>{setFxQuality(touchSettings.effects);setDrawDistance(touchSettings.drawDistance);setViewDistance(touchSettings.effects==='low',touchSettings.drawDistance);CAR_REFLECTIONS.value=touchSettings.carReflections;setRealTimeShadows(touchSettings.shadows);};applyVisualEffects();
   const lookInverted=()=>touchScreen?touchSettings.invertLook:mouseSettings.invertY;
   const applyMouseSettings=()=>{render.mouseYawScale=mouseYawScale(mouseSettings);render.mouseYSign=lookInverted()?-1:1;};applyMouseSettings();
   {const sens=hud.element.querySelector<HTMLInputElement>('#mouse-sens')!,invert=hud.element.querySelector<HTMLInputElement>('#mouse-invert')!;
@@ -3086,11 +3113,11 @@ async function boot() {
   const mapAllowed=()=>!(mission?.runtime.game.widescreenOn&&!mission.runtime.game.allowPauseInWidescreen);
   if(navigation){navigation.canOpen=()=>(!paused||mapFromPause)&&!arsenal.open&&mapAllowed();navigation.onLetter=letter=>input.onLetter?.(letter);}
   hud.bindAudio(sound.settings, settings => sound.setSettings(settings));
-  // The PC original's frame limiter (on by default): display frames pace at 30 a second over the 60 Hz simulation.
   const display=readDisplaySettings(),pacer:FramePacer={lastDrawn:0};
+  let fpsFrames=0,fpsStartedAt=0;
   // The Display settings' Radar (FrontEndMenuManager.m_nRadarMode) is the HUD radar's.
-  const displayChanged=(settings:DisplaySettings)=>{Object.assign(display,settings);saveDisplaySettings(display);navigation?.setRadarMode(display.radarMode);};
-  hud.bindDisplay(display,displayChanged);navigation?.setRadarMode(display.radarMode);
+  const displayChanged=(settings:DisplaySettings)=>{Object.assign(display,settings);saveDisplaySettings(display);navigation?.setRadarMode(display.radarMode);fpsCounter.hidden=!display.showFps;};
+  hud.bindDisplay(display,displayChanged);hud.bindFps(display,displayChanged,fpsCounter);navigation?.setRadarMode(display.radarMode);
   // A phone keeps CTimer's cap on a frame's step (not under automation, whose software rendering would slow every
   // run's world against the specs' real-time waits); a desktop, which keeps up, the browser's catch-up.
   const clock = new FixedClock(touchScreen&&!navigator.webdriver?NATIVE_MAX_FRAME_SECONDS:undefined);
@@ -3972,7 +3999,7 @@ async function boot() {
   let touchEnterNear=false,touchEnterTick=0;
   /** The ped the touch aim assist last eased onto, kept while it stays near the crosshair. */
   let aimAssistHandle:number|undefined;
-  let touchPanel:{element:HTMLElement;display:HTMLElement;refresh():void}|undefined;
+  let touchPanel:{element:HTMLElement;refresh():void}|undefined;
   const touch=touchScreen?new TouchControls(input,hud.element,{pause:()=>input.onPause(),arsenal:import.meta.env.DEV?()=>{if(!paused&&!navigation?.open)arsenal.toggle(true);}:undefined,playOn:()=>{hud.menu.inert=false;if(started&&paused)play();}},touchSettings,next=>{touchSettings=next;saveTouchSettings(next);useTouchControlNames(true,next.steering);hud.refreshHelp();applyVisualEffects();}):undefined;
   /** The touch settings' population share (peds through the density multiplier, cars through the fleet's traffic scale). */
   const touchPopulation=()=>touch?DENSITY_SCALE[touchSettings.density]:1;
@@ -3984,8 +4011,9 @@ async function boot() {
   let screenIdled=false,screenIdleMs=SCREEN_IDLE_MS;
   // The touch settings' Resolution: the screen's own density, up to twice the CSS pixel, when asked for; under it a
   // step of the adaptive resolution while the game falls behind (not under automation, whose pictures are compared).
-  const dynamicResolution=touch&&!navigator.webdriver?new DynamicResolution():undefined;
-  function applyResolution(){if(touch)render.setPixelRatio(scaledRatio(resolutionRatio(touchSettings.resolution,devicePixelRatio),touchSettings.dynamicResolution&&dynamicResolution?dynamicResolution.scale:1));}
+  const dynamicResolution=!navigator.webdriver?new DynamicResolution():undefined;
+  function applyResolution(){render.setPixelRatio(scaledRatio(resolutionRatio(touchSettings.resolution,devicePixelRatio),touchSettings.dynamicResolution&&dynamicResolution?dynamicResolution.scale:1));}
+  applyResolution();
   // A taken pad shake, felt: a played pad rumbles for its time at its strength; a touch screen vibrates for half of it,
   // as the iOS port halves StartShake's time for a phone (an iPhone ticks once).
   const touchShake=touch?touchHaptic():undefined;
@@ -4000,6 +4028,11 @@ async function boot() {
   // crawl driving, and one that kept up driving crawl flying. Each context is kept as it is found fine.
   const unmeasured=():QualityContext[]=>[...(touchSettings.qualityChosen?[]:['foot' as const]),...(touchSettings.wheelMeasured?[]:['vehicle' as const]),...(touchSettings.flightMeasured?[]:['aircraft' as const])];
   let autoQuality=touch&&!navigator.webdriver&&unmeasured().length?new AutoQuality(undefined,undefined,undefined,undefined,unmeasured()):undefined;
+  const saveGraphicsSettings=(settings:Pick<typeof touchSettings,'effects'|'drawDistance'|'resolution'|'density'|'dynamicResolution'|'shadows'|'carReflections'>)=>{
+   touchSettings={...touchSettings,...settings,qualityChosen:true,wheelMeasured:true,flightMeasured:true};
+   saveTouchSettings(touchSettings);touch?.apply(touchSettings);applyResolution();applyVisualEffects();autoQuality=undefined;
+  };
+  hud.bindGraphics(touchSettings,saveGraphicsSettings,!!touch);
   const onOverlayToggle=(open:boolean)=>{
     last=performance.now();clock.reset();input.clear();padsAfterPause=true;
     autoQuality?.frame(last,false);dynamicResolution?.frame(last,false);
@@ -4024,7 +4057,8 @@ async function boot() {
     if(done)autoQuality=undefined;
     if(!preset)return;
     touch?.apply(touchSettings);applyVisualEffects();applyResolution();touchPanel?.refresh();
-    hud.message(`Graphics lowered to keep the game smooth (Visual effects ${touchSettings.effects==='low'?'Low':'Medium'}, Draw distance ${touchSettings.drawDistance}). Pause → Controls changes them.`,6000);
+    hud.bindGraphics(touchSettings,saveGraphicsSettings,!!touch);
+    hud.message(`Graphics lowered to keep the game smooth (Visual effects ${touchSettings.effects==='low'?'Low':'Medium'}, Draw distance ${touchSettings.drawDistance}). Pause → Graphics changes them.`,6000);
   }
   // The help box draws the buttons it names: a touch button's glyph beside its name, as the mobile ports' help shows the
   // widget itself, and a played pad's face buttons as their symbols, as the PS2 original's did.
@@ -4056,7 +4090,7 @@ async function boot() {
      else{menu.selectedRow=row;menus!.onSound?.('highlight');}
     });}
    touchPanel=touchSettingsPanel(()=>touchSettings,next=>{touchSettings=next;saveTouchSettings(next);touch.apply(next);useTouchControlNames(true,next.steering);hud.refreshHelp();applyMouseSettings();applyResolution();applyVisualEffects();},
-    ()=>{hud.setMenu(false);armBackButton();touch.adjust(()=>{hud.setMenu(true);touchPanel?.refresh();});});hud.element.querySelector('.controls-panel')?.prepend(touchPanel.element);hud.element.querySelector('.display-panel')?.prepend(touchPanel.display);
+    ()=>{hud.setMenu(false);armBackButton();touch.adjust(()=>{hud.setMenu(true);touchPanel?.refresh();});});hud.element.querySelector('.controls-panel')?.prepend(touchPanel.element);
    // A phone's short screen puts the touch buttons where the PC HUD's wanted stars sit (175 px down): they hang under
    // the clock, money and bars instead, wherever those end.
    {const status=hud.element.querySelector<HTMLElement>('.status');
@@ -4391,7 +4425,7 @@ async function boot() {
     // CCrime::ReportCrime of a crime against a new victim, with the police who see it or not as they stand.
     crime:(type:number)=>{law.crime(type,`debug-${performance.now()}`);return law.level;},
     /** Dev: the frame limiter (the menu's Display setting). */
-    setFrameLimiter:(on:boolean)=>{display.frameLimiter=!!on;saveDisplaySettings(display);hud.bindDisplay(display,displayChanged);return display.frameLimiter;},
+    setFrameLimiter:(on:boolean)=>{display.frameCap=on?FRAME_LIMITER_FPS:0;display.frameLimiter=on;saveDisplaySettings(display);hud.bindFps(display,displayChanged,fpsCounter);return display.frameLimiter;},
     /** Dev: the traffic, weapons and occupants. */
     traffic:()=>traffic,weapons:()=>weapons,occupants:()=>occupants,
     /** Dev: the world head-sphere centre of a car's seated driver (renderer frame), by body handle. */
@@ -4619,10 +4653,16 @@ async function boot() {
   function animate(now: number) {
     if (!alive) return;
     frame = requestAnimationFrame(animate);
-    // Frame pacing: the limiter's 30 a second in play, 10 a second under the menu, or every display frame when off.
+    // Frame pacing: the selected cap in play, 10 a second under a menu, or every display frame when unlimited.
     // A skipped frame leaves `last` alone so the simulation clock still receives the whole interval.
     // The pause menu, the full map and the arsenal all hold the game: the world behind them draws at the menu's rate.
-    if(!frameDue(pacer,now,paused||navigation?.open||arsenal.open?MENU_FPS:display.frameLimiter?FRAME_LIMITER_FPS:undefined))return;
+    if(!frameDue(pacer,now,paused||navigation?.open||arsenal.open?MENU_FPS:display.frameCap||undefined))return;
+    if(display.showFps){
+     if(!fpsStartedAt)fpsStartedAt=now;
+     fpsFrames++;
+     const elapsed=now-fpsStartedAt;
+     if(elapsed>=1000){fpsCounter.value=`${Math.round(fpsFrames*1000/elapsed)} FPS`;fpsFrames=0;fpsStartedAt=now;}
+    }else{fpsFrames=0;fpsStartedAt=now;}
     requestedCollision.update(importedScene,localObjectDefs??resolvedObjectDefs);
     const frameStartGameTimeMs=gameTimeMs;
     input.frameStart();

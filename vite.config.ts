@@ -53,7 +53,7 @@ const serviceWorker = (): Plugin => {
     for (const item of Object.values(bundle)) if (item.type === 'chunk' && item.isEntry && item.name === 'game') visit(item.fileName);
     // Workers are emitted as assets the chunks reach by new URL(), not by import.
     for (const item of Object.values(bundle)) if (item.type === 'asset' && /\.worker-[\w-]+\.js$/.test(item.fileName)) shell.add(item.fileName);
-    const urls = ['index.html', 'game.html', ...[...shell].filter(file => /\.(js|css|wasm)$/.test(file)).sort(), ...SHELL_PUBLIC];
+    const urls = ['index.html', ...[...shell].filter(file => /\.(js|css|wasm)$/.test(file)).sort(), ...SHELL_PUBLIC];
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorkerSource(urls, undefined, `${assetsDir}/`) });
   },
   };
@@ -80,7 +80,7 @@ const rapierWasmFile = (): Plugin => {
     transformIndexHtml: {
       order: 'post',
       handler(_html, context) {
-        if (!wasmFile || !['/index.html', '/game.html'].includes(context.path)) return;
+        if (!wasmFile || context.path !== '/index.html') return;
         // The loader's fetch() is a same-origin CORS request: the preload matches it, so the one download serves both.
         return [{ tag: 'link', attrs: { rel: 'preload', href: `${base}${wasmFile}`, as: 'fetch', type: 'application/wasm', crossorigin: '' }, injectTo: 'head' }];
       },
@@ -140,7 +140,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     rollupOptions: {
-      input: { game: 'index.html', standaloneGame: 'game.html', assets: 'assets.html', models: 'models.html' },
+      input: { game: 'index.html' },
       output: {
         codeSplitting: {
           includeDependenciesRecursively: false,

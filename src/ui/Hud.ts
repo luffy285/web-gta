@@ -5,6 +5,7 @@ import { NativeHudNames, type NativeHudNameFrame } from './nativeHudNames';
 import type { DrawnHudBigMessages } from './nativeHudBigMessages';
 import {elementSize} from './elementSize';
 import type { Simulation } from '../simulation/Simulation';
+import type { TouchSettings } from '../input/touchSettings';
 
 /** How far a box (a script menu) moves to stand clear of another (a touch screen's pause button) by `margin`: right if
  * it then fits across the screen, else down if it fits, else not at all. */
@@ -141,7 +142,7 @@ export class Hud {
     // Display is the PC front end's Display Setup (and the mobile ports' Display): the frame limiter, subtitles, the
     // radar, and on a touch screen the port's graphics settings.
     const panels = new Map<string, HTMLElement>();
-    for (const name of ['brief', 'lighting', 'audio', 'display', 'controls']) {
+    for (const name of ['brief', 'lighting', 'audio', 'display', 'graphics', 'fps', 'saves', 'controls', 'mods']) {
       const panel = this.element.querySelector<HTMLElement>(`.${name}-panel`);
       if (panel) panels.set(name, panel);
     }
@@ -165,6 +166,9 @@ export class Hud {
           panel.scrollTop = panel.scrollHeight;
           panel.scrollIntoView({ block: 'nearest' });
         }
+        if (name === 'mods' && !panel.hidden) {
+          this.loadMods();
+        }
       };
     }
   }
@@ -182,13 +186,187 @@ export class Hud {
   /** The frame limiter, subtitles and radar mode (FrontEndMenuManager.m_bPrefsFrameLimiter, m_bShowSubtitles and
    * m_nRadarMode). */
   bindDisplay(settings: DisplaySettings, update: (settings: DisplaySettings) => void) {
-    const limiter = this.element.querySelector<HTMLInputElement>('#display-frame-limiter')!, subtitles = this.element.querySelector<HTMLInputElement>('#display-subtitles')!, radar = this.element.querySelector<HTMLSelectElement>('#display-radar')!;
-    limiter.checked = settings.frameLimiter; subtitles.checked = settings.subtitles; radar.value = settings.radarMode;
-    limiter.onchange = subtitles.onchange = radar.onchange = () => update({ frameLimiter: limiter.checked, subtitles: subtitles.checked, radarMode: radar.value === 'blips' || radar.value === 'off' ? radar.value : 'map' });
+    const subtitles = this.element.querySelector<HTMLInputElement>('#display-subtitles')!, radar = this.element.querySelector<HTMLSelectElement>('#display-radar')!;
+    subtitles.checked = settings.subtitles; radar.value = settings.radarMode;
+    subtitles.onchange = radar.onchange = () => update({ ...settings, subtitles: subtitles.checked, radarMode: radar.value === 'blips' || radar.value === 'off' ? radar.value : 'map' });
+  }
+  bindGraphics(settings: TouchSettings, update: (settings: Pick<TouchSettings, 'effects'|'drawDistance'|'resolution'|'density'|'dynamicResolution'|'shadows'|'carReflections'>) => void, touchAvailable: boolean) {
+    const effects = this.element.querySelector<HTMLSelectElement>('#graphics-effects')!;
+    const distance = this.element.querySelector<HTMLInputElement>('#graphics-distance')!;
+    const distanceValue = this.element.querySelector<HTMLOutputElement>('#graphics-distance-value')!;
+    const resolution = this.element.querySelector<HTMLSelectElement>('#graphics-resolution')!;
+    const density = this.element.querySelector<HTMLSelectElement>('#graphics-density')!;
+    const dynamic = this.element.querySelector<HTMLInputElement>('#graphics-dynamic-resolution')!;
+    const shadows = this.element.querySelector<HTMLInputElement>('#graphics-shadows')!;
+    const reflections = this.element.querySelector<HTMLInputElement>('#graphics-reflections')!;
+    const values = { effects: settings.effects, drawDistance: settings.drawDistance, resolution: settings.resolution, density: settings.density, dynamicResolution: settings.dynamicResolution, shadows: settings.shadows, carReflections: settings.carReflections };
+    effects.value = values.effects; distance.value = String(values.drawDistance); distanceValue.value = `${values.drawDistance}%`;
+    resolution.value = values.resolution; density.value = values.density; dynamic.checked = values.dynamicResolution; shadows.checked = values.shadows; reflections.checked = values.carReflections;
+    density.closest('label')!.hidden = !touchAvailable; dynamic.closest('label')!.hidden = !touchAvailable;
+    const commit = () => update({ ...values });
+    effects.onchange = () => { values.effects = effects.value === 'low' || effects.value === 'medium' ? effects.value : 'high'; commit(); };
+    distance.oninput = () => { values.drawDistance = Number(distance.value); distanceValue.value = `${values.drawDistance}%`; commit(); };
+    resolution.onchange = () => { values.resolution = resolution.value === 'low' || resolution.value === 'high' ? resolution.value : 'standard'; commit(); };
+    density.onchange = () => { values.density = density.value === 'full' || density.value === 'low' ? density.value : 'medium'; commit(); };
+    dynamic.onchange = () => { values.dynamicResolution = dynamic.checked; commit(); };
+    shadows.onchange = () => { values.shadows = shadows.checked; commit(); };
+    reflections.onchange = () => { values.carReflections = reflections.checked; commit(); };
+  }
+  bindFps(settings: DisplaySettings, update: (settings: DisplaySettings) => void, counter: HTMLOutputElement) {
+    const cap = this.element.querySelector<HTMLSelectElement>('#fps-cap')!;
+    const enabled = this.element.querySelector<HTMLInputElement>('#fps-counter')!;
+    cap.value = String(settings.frameCap); enabled.checked = settings.showFps; counter.hidden = !settings.showFps;
+    cap.onchange = () => {
+      const frameCap = cap.value === '30' ? 30 : cap.value === '60' ? 60 : 0;
+      update({ ...settings, frameCap, frameLimiter: frameCap === 30 });
+    };
+    enabled.onchange = () => {
+      counter.hidden = !enabled.checked;
+      update({ ...settings, showFps: enabled.checked });
+    };
   }
   audioStatus(state: { unavailable: boolean; failed: number; loaded: boolean }) {
     const text = state.unavailable ? 'Sound is unavailable in this browser.' : state.failed ? 'Some sounds could not load. Gameplay remains available.' : state.loaded ? '' : 'Sounds load when you begin playing.';
     this.put('audio.status', text, v => { this.element.querySelector('#audio-status')!.textContent = v; });
+  }
+  private modsLoaded = false;
+  async loadMods() {
+    if (this.modsLoaded) return;
+    const panel = this.element.querySelector<HTMLElement>('.mods-panel')!;
+    const loading = panel.querySelector<HTMLElement>('.mods-loading')!;
+    const content = panel.querySelector<HTMLElement>('.mods-content')!;
+    const categorySelect = panel.querySelector<HTMLSelectElement>('#mods-category')!;
+    const list = panel.querySelector<HTMLElement>('.mods-list')!;
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}play/world/files/vehicles/carmods.dat`);
+      if (!response.ok) throw new Error('Failed to load carmods.dat');
+      const text = await response.text();
+      const { readCarMods } = await import('../vehicle/nativeVehicleUpgrades');
+      const mods = readCarMods(text);
+      // Build categories
+      const categories = new Set<string>(['All', 'Chassis Parts', 'Wheels', 'Dummy Parts']);
+      for (const [model, upgrades] of mods.mods) {
+        categories.add(model);
+      }
+      categorySelect.innerHTML = Array.from(categories).map(c => `<option value="${c}">${c}</option>`).join('');
+      const render = (category: string) => {
+        list.innerHTML = '';
+        if (category === 'All') {
+          for (const [model, upgrades] of mods.mods) {
+            const section = document.createElement('div');
+            section.className = 'mods-section';
+            section.innerHTML = `<h3>${model}</h3>`;
+            const ul = document.createElement('ul');
+            for (const upgrade of upgrades) {
+              const li = document.createElement('li');
+              const place = mods.links.flat().includes(upgrade) ? ' (linked)' : '';
+              li.textContent = `${upgrade}${place}`;
+              ul.append(li);
+            }
+            section.append(ul);
+            list.append(section);
+          }
+          // Wheels
+          const wheelSection = document.createElement('div');
+          wheelSection.className = 'mods-section';
+          wheelSection.innerHTML = '<h3>Wheels</h3>';
+          const wheelUl = document.createElement('ul');
+          for (const [set, wheels] of mods.wheels) {
+            const setLi = document.createElement('li');
+            setLi.textContent = `Set ${set}`;
+            const subUl = document.createElement('ul');
+            for (const wheel of wheels) {
+              const li = document.createElement('li');
+              li.textContent = wheel;
+              subUl.append(li);
+            }
+            setLi.append(subUl);
+            wheelUl.append(setLi);
+          }
+          wheelSection.append(wheelUl);
+          list.append(wheelSection);
+        } else if (category === 'Chassis Parts') {
+          const chassisParts = ['bnt_', 'bntl_', 'bntr_', 'spl_', 'wg_l_', 'wg_r_', 'fbb_', 'bbb_', 'lgt_', 'rf_', 'nto_', 'hydralics', 'stereo'];
+          for (const prefix of chassisParts) {
+            const section = document.createElement('div');
+            section.className = 'mods-section';
+            section.innerHTML = `<h3>${prefix}</h3>`;
+            const ul = document.createElement('ul');
+            for (const [model, upgrades] of mods.mods) {
+              for (const upgrade of upgrades) {
+                if (upgrade.startsWith(prefix)) {
+                  const li = document.createElement('li');
+                  li.textContent = `${upgrade} (for ${model})`;
+                  ul.append(li);
+                }
+              }
+            }
+            if (ul.children.length > 0) {
+              section.append(ul);
+              list.append(section);
+            }
+          }
+        } else if (category === 'Wheels') {
+          for (const [set, wheels] of mods.wheels) {
+            const section = document.createElement('div');
+            section.className = 'mods-section';
+            section.innerHTML = `<h3>Set ${set}</h3>`;
+            const ul = document.createElement('ul');
+            for (const wheel of wheels) {
+              const li = document.createElement('li');
+              li.textContent = wheel;
+              ul.append(li);
+            }
+            section.append(ul);
+            list.append(section);
+          }
+        } else if (category === 'Dummy Parts') {
+          const dummyParts = ['chss_', 'wheel_', 'exh_', 'fbmp_', 'rbmp_', 'misc_a_', 'misc_b_', 'misc_c_'];
+          for (const prefix of dummyParts) {
+            const section = document.createElement('div');
+            section.className = 'mods-section';
+            section.innerHTML = `<h3>${prefix}</h3>`;
+            const ul = document.createElement('ul');
+            for (const [model, upgrades] of mods.mods) {
+              for (const upgrade of upgrades) {
+                if (upgrade.startsWith(prefix)) {
+                  const li = document.createElement('li');
+                  li.textContent = `${upgrade} (for ${model})`;
+                  ul.append(li);
+                }
+              }
+            }
+            if (ul.children.length > 0) {
+              section.append(ul);
+              list.append(section);
+            }
+          }
+        } else {
+          // Specific vehicle model
+          const upgrades = mods.mods.get(category);
+          if (upgrades) {
+            const section = document.createElement('div');
+            section.className = 'mods-section';
+            section.innerHTML = `<h3>${category}</h3>`;
+            const ul = document.createElement('ul');
+            for (const upgrade of upgrades) {
+              const li = document.createElement('li');
+              li.textContent = upgrade;
+              ul.append(li);
+            }
+            section.append(ul);
+            list.append(section);
+          }
+        }
+      };
+      categorySelect.onchange = () => render(categorySelect.value);
+      render(categorySelect.value);
+      loading.hidden = true;
+      content.hidden = false;
+      this.modsLoaded = true;
+    } catch (error) {
+      loading.textContent = `Failed to load mods: ${error instanceof Error ? error.message : String(error)}`;
+    }
   }
   button(id: string) { return this.element.querySelector<HTMLButtonElement>(`#${id}`)!; }
   /** Opening the menu moves the keyboard into it (its first control), so Tab reaches its buttons from the game. */

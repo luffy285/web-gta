@@ -1,6 +1,6 @@
 import {beforeAll,expect,test} from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
-import {Progression} from '../src/simulation/Progression';
+import {importBrowserSave,Progression,readBrowserSave} from '../src/simulation/Progression';
 import {Simulation} from '../src/simulation/Simulation';
 import {WeaponInventory} from '../src/weapons/Inventory';
 import {readFileSync} from 'node:fs';
@@ -14,6 +14,17 @@ import {BLIP_CONTACT_POINT,BLIP_DISPLAY_BOTH} from '../src/engine/ScmRadar';
 import {ScmThread} from '../src/engine/ScmThread';
 import {readScmHeader,decodeScmInstructions} from '../src/assets/scm';
 beforeAll(async()=>{await RAPIER.init();});
+test('browser save files round-trip and invalid imports leave the stored save alone',()=>{
+ let raw:string|null=null;
+ const storage={getItem:()=>raw,setItem:(_:string,value:string)=>{raw=value;}};
+ expect(readBrowserSave(storage)).toEqual({ok:false,reason:'missing'});
+ const save=JSON.stringify({version:1,money:1234});
+ expect(importBrowserSave(save,storage)).toEqual({ok:true});
+ expect(readBrowserSave(storage)).toEqual({ok:true,contents:save});
+ for(const invalid of ['not json',JSON.stringify({version:2}),`{"version":1}${' '.repeat(512*1024)}`])
+  expect(importBrowserSave(invalid,storage)).toEqual({ok:false,reason:'invalid'});
+ expect(raw).toBe(save);
+});
 test('versioned checkpoint saves restore the active weapon, ammo, money and practice',()=>{const sim=new Simulation(),inv=new WeaponInventory();let raw='';const storage={getItem:()=>raw,setItem:(_:string,v:string)=>{raw=v;}};try{const p=new Progression(inv,sim,storage);p.savedLocation={x:2510,y:-1680,z:13.2,heading:1,timeMinutes:720};inv.refill();inv.select(31);inv.fire();sim.money=999;p.hit(31);p.save();const restored=new WeaponInventory();new Progression(restored,sim,storage);expect(restored.selected).toBe(31);expect(restored.ammo.get(31)?.clip).toBe(49);expect(restored.practice.get(31)).toBe(5);expect(sim.money).toBe(999);raw=JSON.stringify({version:1,money:'lots',ammo:[[31,Infinity,-1]],practice:[[31,999999]],selected:999,savedLocation:p.savedLocation});const safe=new WeaponInventory();new Progression(safe,sim,storage);expect(safe.selected).toBe(0);expect(safe.ammo.get(31)?.clip).toBe(0);expect(safe.practice.size).toBe(0);}finally{sim.dispose();}});
 test('a missing or invalid checkpoint leaves the player unarmed and keeps the autosaved parachute',()=>{
  const sim=new Simulation();

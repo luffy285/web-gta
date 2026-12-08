@@ -249,6 +249,7 @@ export class Progression {
     pickups.remove(pickup.handle);
    }
   }
+
   for(const [key,[x,y,z,limit,rate]] of pending){
    const handle=pickups.createProtectionPickup({x,y,z},limit,rate);
    globals.setInt32(sites.get(key)!,handle,true);
@@ -290,6 +291,7 @@ export class Progression {
    this.readFlightSchoolStory=bindFlightSchoolStory(runtime,view,graduation,saved,!this.restoredScriptAssetRevenue);
   }
  }
+
  private savedFlightSchool(){
   const binding=this.flightSchoolBinding;
   const school=binding?readFlightSchoolProgress(binding.view,binding.base):this.flightSchool;
@@ -387,4 +389,24 @@ export class Progression {
    return storage.getItem(KEY)===reset;
   }catch{return false;}
  }
+}
+
+export type BrowserSaveTransferResult={ok:true;contents?:string}|{ok:false;reason:'missing'|'invalid'|'storage'};
+/** Read the versioned progress record for download without exposing the storage key to UI code. */
+export function readBrowserSave(storage:Pick<Storage,'getItem'>):BrowserSaveTransferResult{
+ try{
+  const contents=storage.getItem(KEY);
+  if(contents===null)return {ok:false,reason:'missing'};
+  const data=readSave(contents);
+  return data&&data.reset!==true?{ok:true,contents}:{ok:false,reason:'invalid'};
+ }catch{return {ok:false,reason:'storage'};}
+}
+/** Validate an exported progress record before replacing the browser's current save. */
+export function importBrowserSave(contents:string,storage:Pick<Storage,'getItem'|'setItem'>):BrowserSaveTransferResult{
+ const data=readSave(contents);
+ if(!data||data.reset===true)return {ok:false,reason:'invalid'};
+ try{
+  storage.setItem(KEY,contents);
+  return storage.getItem(KEY)===contents?{ok:true}:{ok:false,reason:'storage'};
+ }catch{return {ok:false,reason:'storage'};}
 }
