@@ -1,63 +1,132 @@
-# San Andreas browser game
+# Web San Andreas
 
-A single-player browser game. Start the campaign or continue from a saved checkpoint. [Play on GitHub Pages](https://sir-teo.github.io/web-gta/)
+**A browser-playable port and long-running implementation of San Andreas, powered by Three.js and Rapier.**
+
+[**Play the game**](https://sir-teo.github.io/web-gta/) · [World content](docs/static-world-content.md) · [Implementation status](docs/GAPS_CHECKLIST.md)
+
+> [!WARNING]
+> This is an independent, work-in-progress fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Native asset availability and redistribution rights are documented in [asset provenance](docs/ASSETS.md).
+
+## What is included
+
+- A streamed San Andreas world that begins in Grove Street
+- Walking, sprinting, jumping, swimming, crouching and on-foot combat
+- Native vehicles, ambient traffic, pedestrians and traffic lights
+- Cars, bikes, boats, planes and helicopters, including the Hydra
+- The original mission scripts and campaign systems under active development
+- A full-map waypoint system, local browser saves and PWA installation
+- Desktop, touch and gamepad controls
+- Optional downloads for full offline play
+
+The project uses original native world data and streamed archive chunks. A native Greenwood can be found near the starting area, while verified world placements provide vehicles and population across the map.
+
+See [world content](docs/static-world-content.md) for packaging and streaming details, [weapons](docs/research/PLAYABLE_WEAPONS.md) for combat coverage, and [aircraft](docs/research/PLAYABLE_AIRCRAFT.md) for flight support.
 
 ## Play
 
-The same game is available from the dedicated [game page](https://sir-teo.github.io/web-gta/game.html).
+Open the [live game](https://sir-teo.github.io/web-gta/) in a current desktop or mobile browser.
 
-If you open the downloaded `game.html` file directly, it redirects to the hosted game. Browsers block the game scripts and assets when they are opened from a `file://` URL.
+For the best experience:
 
-The static content includes all 16,297 archive entries and 212 vehicle definitions. The vehicle audit resolves all 212 models, including four corrupt depot sources repaired at load (coordinate sanitize, box-collision fallback). A native Greenwood is drivable near the starting point. Fixed-model car spawns now load nearby from the original world records, with original models, paint, collision and handling. Seventeen native aircraft are flyable, including nine helicopters and the Hydra with switchable VTOL. A bounded civilian population walks native sidewalk links nearby. Ambient traffic drives the original road links under a port of CCarCtrl, braking for obstacles and traffic lights and stopping before unloaded road, with seated native drivers; the popcycle's budgets set ped and car density (36/44 device clamp), and the original script runs the story from its first mission. See [world content](docs/static-world-content.md).
+- Use a desktop browser with WebGL 2 support.
+- Keep at least 1 GB of free storage if you plan to download the full offline package.
+- Allow the initial Grove Street package to finish loading before starting a new game.
+- Use HTTPS or the local development server; browser modules and game assets may not work with `file://`.
 
-| Action | Keyboard and mouse |
+## Controls
+
+| Action | Desktop |
 | --- | --- |
-| Move, sprint, jump, crouch | WASD, Shift, Space, C |
-| Aim, fire, cycle weapons | Right mouse, left mouse or Ctrl, Q/E or mouse wheel |
-| Camera, map, pause | V or Home, M, Escape |
-| Enter or exit a vehicle | F |
-| Drive | W/S for pedals, A/D to steer, Space for handbrake, H or Caps Lock for horn |
-| Recruit and command a crew | Aim at a Families member and press G or H. With a crew, G follows and H holds position. |
+| Move | `W` `A` `S` `D` |
+| Sprint / jump / crouch | `Shift` / `Space` / `C` |
+| Aim / fire | Right mouse / left mouse or `Ctrl` |
+| Cycle weapons | `Q` / `E` or mouse wheel |
+| Reload or melee | `R` |
+| Open arsenal | `` ` `` |
+| Enter or exit a vehicle | `F` |
+| Drive / steer / handbrake | `W` / `S`, `A` / `D`, `Space` |
+| Horn | `H` or `Caps Lock` |
+| Map / pause / camera | `M` / `Escape` / `V` or `Home` |
+| Recruit or command crew | `G` / `H` while targeting |
 
-Weapons reload automatically. Use the map to set a waypoint. In flight, W/S changes throttle, Arrow Up/Down controls pitch, A/D banks, Q/E steers the rudder, and G toggles retractable gear. Use T to switch the Hydra's flight mode.
+Aircraft use `W`/`S` for throttle, arrow keys for pitch, `A`/`D` for bank and `Q`/`E` for rudder. Use `G` for retractable gear and `T` to switch the Hydra between hover and forward flight.
 
-A new game starts CJ with the whole arsenal loaded and full body armour, and INTRO's closing weapon clear-out hands them back (the original starts him with nothing). **Backquote opens the arsenal**, with all 44 handheld weapon/equipment IDs unlocked, native models, HUD icons and use animations. Right mouse aims (with a gun it also drops CJ out of a sprint into the aimed walk); left mouse while aiming, or Ctrl, fires/uses the selected item. R reloads guns (with native reload animations for ten supported weapons) or swings the equipped melee weapon; Q and E or the mouse wheel cycle weapons. The arsenal includes an ammunition refill button. Firearms damage civilians and cars; rockets, grenades, remote satchels, fire and gas have distinct behaviors. Select the detonator to trigger placed satchels. Camera use downloads a PNG; night/thermal goggles toggle their view; use the parachute while airborne to slow descent. Ammo, effects and civilian/traffic movement pause with menus. Weapon tuning and aim correction are approximate browser implementations; dual wielding, stealth executions and the remaining reload animations remain unfinished. Confirmed hits improve weapon practice, reducing reload time and spread. A crime that raises the wanted level is reported over the police scanner (the crime's code, where, and what CJ is in or on, in the SCRIPT pack's scanner words, built as the iOS port's executable builds it), and an emergency vehicle's radio plays the emergency channel: the dispatcher between bursts of static, from the iOS port's AA pack. Wanted levels bring foot police, whose rounds go astray in proportion to their inaccuracy (street cops miss more often than SWAT, the FBI or the army); siren cars flash red and blue coronas from their light bars: at one star they club an unarmed suspect with the nightstick and bust him once he is knocked down. See [weapon implementation](docs/research/PLAYABLE_WEAPONS.md).
+On touch devices, the left stick controls movement and dragging the right side controls the camera. Vehicle, aircraft, swimming and cutscene controls adapt automatically. Touch and mouse sensitivity can be adjusted from **Controls**.
 
-Open **M → Aircraft → Fly from Verdant Meadows** to start on the original airfield in the same world. W/S adjusts throttle, ↓/↑ raises/lowers the nose, A/D banks, Q/E steers the rudder, G toggles retractable gear, and Space brakes on the ground. F exits after landing and stopping. The flight HUD shows airspeed, height above ground, throttle and gear. Nearby supported planes also spawn at original IPL locations. Planes, helicopters and the Hydra's VTOL fly by a port of the iOS executable's CVehicle::FlyingControl with each model's flying handling. Space stabilizes hover, T switches Hydra flight mode, Ctrl fires mounted guns and B launches rockets on supported military aircraft. Collision and weapon damage can destroy aircraft. Helicopter searchlight pursuit, rotor-gated flight response and pilot seating run through the port; full-mission flight choreography remains unfinished. See [aircraft implementation](docs/research/PLAYABLE_AIRCRAFT.md).
+## Saves and offline play
 
-Money, ammunition, the weapons held, weapon and driving skill, collected pickups, sprayed tags, stunt jumps, explored map squares and the last save point save locally; a game started after a save point was used skips the introduction and resumes there, and the menu then offers New Game (with the original's confirmation) to start over.
+- Progress is autosaved in browser storage.
+- Open **Save / Load** to create a browser save or export/import a JSON save file.
+- On a phone, use the browser's **Add to Home Screen** action to install the PWA.
+- Open **Controls → Storage** to download the full offline game package.
 
-For full offline play, install the game from its HTTPS website, open **Controls → Storage**, and choose **Download full game for offline use**. This downloads about 900 MB of world, audio and game data into browser storage; progress can be cancelled and resumed, and the Storage line shows what is kept. Keep enough free space on the device. Without this download, the installed game still caches data as you play and works offline in places it has already downloaded.
-
-See the [remaining gaps checklist](docs/GAPS_CHECKLIST.md) for implemented features and outstanding work.
-
-## Playing on a phone or tablet
-
-- Walk with the left stick and drag on the right to look. Tap the weapon icon to cycle forward or swipe left to cycle back.
-- The controls change for driving, flying, swimming, shops, and cutscenes. Tap the radar to open the map.
-- Use **Controls** to adjust the layout, steering and sensitivity. Use **Display** to adjust graphics, population, subtitles, and radar.
-- Add `?touch=1` to force touch controls or `?touch=0` to hide them. Bluetooth gamepads and paired keyboards also work.
-- On an iPhone, use **Share → Add to Home Screen** for a standalone window. Once installed and played online, the game can reopen offline and use its cached content.
+The optional offline download is roughly 900 MB. It can be paused and resumed, and the Storage screen shows how much data is retained. Without the full download, installed games cache content as it is played and can remain usable in areas already downloaded.
 
 ## Development
+
+### Requirements
+
+- Node.js 20 or newer
+- npm
+- A browser with WebGL 2 support
+
+### Run locally
 
 ```sh
 npm install
 npm run dev
 ```
 
-Use `npm run build` for static hosting. GitHub Pages uses `BASE_PATH=/web-gta/`. The development server includes `assets.html`, `models.html`, and the gameplay test tools.
+The Vite server also exposes the asset and model workshops at [`/assets.html`](http://127.0.0.1:5173/assets.html) and [`/models.html`](http://127.0.0.1:5173/models.html).
 
-- [World packaging](docs/static-world-content.md) and [asset provenance](docs/ASSETS.md)
-- [Mission tools](docs/port/README.md) and [campaign status](docs/port/STATUS.md)
-- [Open gameplay gaps](docs/GAPS_CHECKLIST.md) and [fidelity evidence](docs/FIDELITY_AUDIT.md)
+### Build
+
+```sh
+npm run build
+```
+
+To produce the GitHub Pages deployment:
+
+```sh
+BASE_PATH=/web-gta/ npm run build
+```
+
+The static output is written to `dist/`.
 
 ## Verification
 
 ```sh
+# Unit tests
 npm test
+
+# Browser tests
 npm run test:browser
+
+# GitHub Pages production smoke test
 npm run test:production
 ```
 
-Browser tests use an owned development server on port 5189 by default. Set `PW_PORT` for a separate checkout, `PW_WORKERS=1` for serial runs, or `PW_CHROMIUM_EXECUTABLE` to use another Chromium installation. The production smoke test checks the built game under `/web-gta/`. Test screenshots go to the ignored `artifacts/` directory.
+Browser tests start an owned server on port `5189` by default. Additional environment variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `PW_PORT` | Use a different test server port |
+| `PW_WORKERS=1` | Run browser tests serially |
+| `PW_CHROMIUM_EXECUTABLE` | Use an alternate Chromium executable |
+
+The production smoke test builds and verifies the game under `/web-gta/`. Test screenshots are stored in the ignored `artifacts/` directory.
+
+## Technical documentation
+
+- [World packaging and streaming](docs/static-world-content.md)
+- [Asset provenance](docs/ASSETS.md)
+- [Mission tools](docs/port/README.md)
+- [Campaign status](docs/port/STATUS.md)
+- [Remaining gameplay gaps](docs/GAPS_CHECKLIST.md)
+- [Fidelity audit](docs/FIDELITY_AUDIT.md)
+- [Playable weapons](docs/research/PLAYABLE_WEAPONS.md)
+- [Playable aircraft](docs/research/PLAYABLE_AIRCRAFT.md)
+
+## Contributing
+
+Contributions are welcome when they include focused changes and relevant tests. Before submitting larger work, check the [open gaps checklist](docs/GAPS_CHECKLIST.md) and [campaign roadmap](docs/port/ROADMAP.md) to avoid duplicating an active implementation area.
