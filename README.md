@@ -2,6 +2,8 @@
 
 **A browser-playable port and long-running implementation of San Andreas, powered by Three.js and Rapier.**
 
+Created by [Teo Zeng](https://teozeng.dev/) · [GitHub](https://github.com/Sir-Teo)
+
 [**Play the game**](https://sir-teo.github.io/web-gta/) · [World content](docs/static-world-content.md) · [Implementation status](docs/GAPS_CHECKLIST.md)
 
 > [!WARNING]
@@ -29,6 +31,7 @@ Open the [live game](https://sir-teo.github.io/web-gta/) in a current desktop or
 For the best experience:
 
 - Use a desktop browser with WebGL 2 support.
+- Vulkan is not required: the game uses WebGL 2, and the browser selects its available graphics backend.
 - Keep at least 1 GB of free storage if you plan to download the full offline package.
 - Allow the initial Grove Street package to finish loading before starting a new game.
 - Use HTTPS or the local development server; browser modules and game assets may not work with `file://`.
@@ -101,6 +104,9 @@ npm test
 
 # Browser tests
 npm run test:browser
+
+# Chromium startup with Vulkan disabled
+npx playwright test tests/browser/vulkan-disabled.spec.ts
 
 # GitHub Pages production smoke test
 npm run test:production
