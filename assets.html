@@ -32,10 +32,26 @@
               <label for="asset-file">Open a .txd or .img file</label>
               <input id="asset-file" type="file" disabled accept=".txd,.img">
             </div>
+            <a class="catalog-link" href="https://gtastuff.com/textures/" target="_blank" rel="noopener noreferrer">
+              Open GTA Stuff catalog <span aria-hidden="true">↗</span>
+            </a>
+            <p class="catalog-note">Catalog textures replace matching names in the running game and stay on this device.</p>
             <button id="clear" type="button">Clear / cancel</button>
             <a class="texture-preview-link" href="#texture-preview-panel">View preview</a>
             <p id="status" class="status-note" role="status">Choose a local file to begin.</p>
             <noscript><p>This viewer needs JavaScript to read local files.</p></noscript>
+          </section>
+          <section class="panel" id="catalog-panel">
+            <h2>GTA texture replacements</h2>
+            <div class="field">
+              <label for="catalog-search">Search texture name</label>
+              <input id="catalog-search" type="search" placeholder="e.g. road, grass, brick">
+            </div>
+            <select id="catalog-results" size="8" aria-label="GTA Stuff textures"></select>
+            <button id="apply-catalog" class="primary-button" type="button" disabled>Apply to matching game texture</button>
+            <button id="install-nature-pack" class="primary-button" type="button">Install Nature &amp; Terrain pack</button>
+            <p id="nature-progress" class="catalog-note" aria-live="polite"></p>
+            <button id="clear-catalog" type="button">Remove all replacements</button>
           </section>
           <section id="archive" class="panel" hidden>
             <h2>Texture dictionaries</h2>

@@ -1,6 +1,7 @@
 import type { ImgEntry } from './img';
 import type { NativeTexture } from './txd';
 import { WORKSHOP_ARCHIVE_LIMIT, WorkshopArchive } from './workshopArchive';
+import { clearCustomTextures, installCustomTexture } from './customTextures';
 import './workshop.css';
 type Metadata = Omit<NativeTexture, 'mips' | 'palette'> & { levels: { width: number; height: number; bytes: number }[] };
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -129,3 +130,99 @@ window.addEventListener('pagehide', event => { if (!event.persisted) worker?.ter
 // Enable selection only after the change handler and preview controls are ready.
 fileInput.disabled = false;
 if (fileInput.files?.length) fileInput.dispatchEvent(new Event("change"));
+
+type CatalogTexture = { txd: string; name: string; w: number; h: number; fmt: string };
+let catalog: CatalogTexture[] = [];
+const catalogSearch = element<HTMLInputElement>('catalog-search');
+const catalogResults = element<HTMLSelectElement>('catalog-results');
+const applyCatalog = element<HTMLButtonElement>('apply-catalog');
+const naturePack = element<HTMLButtonElement>('install-nature-pack');
+const natureProgress = element('nature-progress');
+
+function renderCatalog() {
+  const query = catalogSearch.value.trim().toLowerCase().replace(/[_\s]+/g, ' ');
+  const matches = catalog.filter(item => `${item.name} ${item.txd}`.replace(/[_]+/g, ' ').toLowerCase().includes(query)).slice(0, 200);
+  catalogResults.replaceChildren(...matches.map((item, index) =>
+    new Option(`${item.name} · ${item.txd} · ${item.w}×${item.h}`, String(index))));
+  catalogResults.size = Math.min(8, Math.max(2, matches.length));
+  applyCatalog.disabled = matches.length === 0;
+  if (matches.length) catalogResults.selectedIndex = 0;
+}
+
+async function loadCatalog() {
+  try {
+    const response = await fetch('https://gtastuff.com/textures/data/textures.min.json');
+    if (!response.ok) throw new Error(`Catalog unavailable (${response.status}).`);
+    const data = await response.json() as { txds?: { name: string; textures?: { name: string; w: number; h: number; fmt: string }[] }[] };
+    catalog = (data.txds ?? []).flatMap(txd => (txd.textures ?? []).map(texture =>
+      ({ txd: txd.name, name: texture.name, w: texture.w, h: texture.h, fmt: texture.fmt })));
+    renderCatalog();
+    message(`${catalog.length.toLocaleString()} GTA textures available in the catalog.`);
+  } catch (error) {
+    message(error instanceof Error ? error.message : 'Could not load the GTA texture catalog.', true);
+  }
+}
+
+catalogSearch.oninput = renderCatalog;
+applyCatalog.onclick = async () => {
+  const selected = catalogResults.selectedIndex;
+  if (selected < 0) return;
+  const query = catalogSearch.value.trim().toLowerCase().replace(/[_\s]+/g, ' ');
+  const item = catalog.filter(entry => `${entry.name} ${entry.txd}`.replace(/[_]+/g, ' ').toLowerCase().includes(query))[selected];
+  if (!item) return;
+  applyCatalog.disabled = true;
+  const txd = item.txd.toLowerCase().replace(/\s+/g, '_');
+  const name = item.name.toLowerCase().replace(/\s+/g, '_');
+  const url = `https://gtastuff.namecdsl.xyz/textures/${encodeURIComponent(txd)}__${encodeURIComponent(name)}.png`;
+  try {
+    const result = await installCustomTexture(item.name, url);
+    message(`Applied ${item.name} as an in-game replacement (${result.width}×${result.height}). Reload the game to use it.`);
+  } catch (error) {
+    message(error instanceof Error ? error.message : 'Could not apply the texture.', true);
+  } finally {
+    applyCatalog.disabled = false;
+  }
+};
+element('clear-catalog').onclick = async () => {
+  await clearCustomTextures();
+  message('All local texture replacements removed. Reload the game to restore original textures.');
+};
+const naturePattern = /(^|[_\s])(grass|gravel|ground|dirt|soil|sand|rock|stone|cliff|desert|terrain|earth|mud|flower|leaf|leaves|tree|bark|bush|plant|plants|ivy|hedge|weed|palm|cactus|agave|fern|foliage|vine|coast|beach|water|sea|ocean|wave|coral|kelp|shrub|grass|meadow|forest|moss|mossy|swamp)([_\d\s]|$)/i;
+naturePack.onclick = async () => {
+  const seen = new Set<string>();
+  const matches = catalog.filter(item => {
+    const name = item.name.toLowerCase().replace(/[\s]+/g, '_');
+    if (seen.has(name) || !naturePattern.test(item.name)) return false;
+    seen.add(name);
+    return true;
+  });
+  if (!matches.length) {
+    natureProgress.textContent = 'No Nature & Terrain textures found.';
+    return;
+  }
+  naturePack.disabled = true;
+  let applied = 0, failed = 0;
+  const queue = [...matches];
+  const workers = Array.from({ length: 6 }, async () => {
+    while (queue.length) {
+      const item = queue.shift();
+      if (!item) break;
+      const txd = item.txd.toLowerCase().replace(/\s+/g, '_');
+      const name = item.name.toLowerCase().replace(/\s+/g, '_');
+      const url = `https://gtastuff.namecdsl.xyz/textures/${txd}__${name}.png`;
+      try {
+        await installCustomTexture(item.name, url);
+        applied++;
+      } catch {
+        failed++;
+      }
+      natureProgress.textContent = `Installing: ${applied + failed}/${matches.length} · ${applied} applied · ${failed} unavailable`;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  });
+  await Promise.all(workers);
+  naturePack.disabled = false;
+  natureProgress.textContent = `Nature & Terrain pack complete: ${applied} textures applied, ${failed} unavailable. Reload the game.`;
+  message(natureProgress.textContent);
+};
+void loadCatalog();
