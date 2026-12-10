@@ -90,7 +90,8 @@ const rapierWasmFile = (): Plugin => {
 
 /** A world resource with a packed copy (scripts/pack-world-resources.mjs) is only ever read through it
  * (StaticWorldArchive.resource), so its raw file stays in public/ for the tools and tests that read it from disk and is
- * left out of the site: about 21 MB of the Pages budget. */
+ * left out of the site: about 21 MB of the Pages budget. The exception is vehicles/carmods.dat, which the Mods panel
+ * fetches raw; at 9 KB its raw copy stays in the build. */
 const worldPackedOnly = (): Plugin => {
   let publicDir = '', outDir = '';
   return {
@@ -102,7 +103,7 @@ const worldPackedOnly = (): Plugin => {
       for (const resource of manifest.resources) {
         if (!resource.packed) continue;
         if (!existsSync(join(outDir, 'play/world', resource.packed.file))) this.error(`${resource.path}'s packed copy ${resource.packed.file} is not in the build.`);
-        rmSync(join(outDir, 'play/world/files', resource.path), { force: true });
+        if (resource.path !== 'vehicles/carmods.dat') rmSync(join(outDir, 'play/world/files', resource.path), { force: true });
       }
     },
   };
