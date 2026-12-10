@@ -141,7 +141,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     rollupOptions: {
-      input: { game: 'index.html' },
+      input: { game: 'index.html', assets: 'assets.html', models: 'models.html' },
       output: {
         codeSplitting: {
           includeDependenciesRecursively: false,

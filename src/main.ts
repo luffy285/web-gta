@@ -526,7 +526,7 @@ let cleanup = () => {};
 /** vehicles.ide's bmx class: the BMX, Chopper and Mountain Bike, every CBmx. */
 const BMX_MODELS:ReadonlySet<number>=new Set([481,509,510]);
 async function boot() {
-  await import('./assets/customTextures').then(({ loadCustomTextures }) => loadCustomTextures());
+  await import('./assets/customTextures').then(async ({ loadCustomTextures }) => { try { await loadCustomTextures(); } catch { /* Texture replacements are optional; the originals stay in use. */ } });
   const parameters = new URLSearchParams(location.search);
   const sceneToken = import.meta.env.DEV ? parameters.get('sceneTest') : null;
   const characterToken = import.meta.env.DEV ? parameters.get('characterTest') : null;

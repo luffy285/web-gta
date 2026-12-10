@@ -22,7 +22,7 @@
     <main id="workshop-main" class="workshop-main" tabindex="-1">
       <header class="page-heading">
         <h1>Local texture library</h1>
-        <p>Inspect individual textures and mip levels from PC texture dictionaries and archives. Files stay on your device.</p>
+        <p>Inspect individual textures and mip levels from PC texture dictionaries and archives. Files stay on your device. Catalog replacements below are applied to matching texture names in the game on this device — reload the game after applying.</p>
       </header>
       <div class="workspace">
         <aside class="inspector" aria-label="Texture sources">
@@ -43,6 +43,7 @@
           </section>
           <section class="panel" id="catalog-panel">
             <h2>GTA texture replacements</h2>
+            <p class="catalog-note">How to use: search by texture name (e.g. road, grass), select a result and press Apply. The image is stored on this device and replaces every game texture with that name the next time the game loads. The local file browser above is preview-only — it does not change the game.</p>
             <div class="field">
               <label for="catalog-search">Search texture name</label>
               <input id="catalog-search" type="search" placeholder="e.g. road, grass, brick">
@@ -91,7 +92,7 @@
         </section>
       </div>
       <footer class="workshop-footer">
-        Supports Direct3D 9 DXT1, DXT3 and DXT5, common 16-, 24- and 32-bit RGB formats, and 8-bit palettes. This viewer reads files for inspection only.
+        Supports Direct3D 9 DXT1, DXT3 and DXT5, common 16-, 24- and 32-bit RGB formats, and 8-bit palettes. Local files are read for inspection only and never leave your device; catalog replacements are stored on this device and applied by texture name when the game starts.
       </footer>
     </main>
     <script type="module" src="/src/assets/workshop.ts"></script>

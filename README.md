@@ -65,6 +65,27 @@ On touch devices, the left stick controls movement and dragging the right side c
 
 The optional offline download is roughly 900 MB. It can be paused and resumed, and the Storage screen shows how much data is retained. Without the full download, installed games cache content as it is played and can remain usable in areas already downloaded.
 
+## Mods
+
+Two kinds of mods are supported, and both stay on your device:
+
+### Vehicle upgrade catalog (in game)
+
+Press `Escape` to open the menu and choose **Mods**. The panel lists every upgrade allowed by the game data (`carmods.dat`), grouped under **All**, **Chassis Parts**, **Wheels**, **Dummy Parts**, or a single vehicle model — pick a category to filter the list. The panel is a catalog: to fit the parts, drive the vehicle to a mod shop in the world. Fitted upgrades and paintjobs are saved with the vehicle.
+
+### Texture replacements (Content workshop)
+
+Open the [Content workshop](assets.html) (also at `/assets.html` on the dev server):
+
+1. Optional: use **Open a .txd or .img file** to inspect your own PC texture files. This previews them only; it does not change the game.
+2. To replace a game texture, search the GTA Stuff catalog by texture name (for example `road` or `grass`), select a result, and press **Apply to matching game texture**. **Install Nature & Terrain pack** instead applies every catalog texture whose name matches nature keywords.
+3. Reload the game page. Replacements load at startup and replace every game texture with the same name (case-insensitive).
+4. Press **Remove all replacements** on the workshop page and reload to restore the original textures.
+
+Replacement images are capped at 1024 px, are stored in browser storage (IndexedDB) on this device only, and are never uploaded. The [Models workshop](models.html) previews `.dff` model files the same local-only way.
+
+PC script mods (`.asi`, CLEO and similar) from sites such as LibertyCity or Nexus Mods cannot run in the browser build — there is no ASI/CLEO loader — so use the catalog and workshop routes above.
+
 ## Development
 
 ### Requirements
